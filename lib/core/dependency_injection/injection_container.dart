@@ -1,6 +1,7 @@
 import 'package:get_it/get_it.dart';
 import '../network/socket_service.dart';
 import '../services/app_update_service.dart';
+import '../services/keycap_sound_service.dart';
 import '../storage/secure_storage.dart';
 import '../../features/authentication/data/repositories/auth_repository_impl.dart';
 import '../../features/authentication/domain/repositories/auth_repository.dart';
@@ -21,6 +22,7 @@ Future<void> initInjection() async {
   final secureStorage = await SecureStorage.init();
   sl.registerSingleton<SecureStorage>(secureStorage);
   sl.registerLazySingleton<AppUpdateService>(() => AppUpdateService(secureStorage: sl<SecureStorage>()));
+  sl.registerLazySingleton<KeycapSoundService>(() => KeycapSoundService(sl<SecureStorage>()));
 
   // 2. Core Network
   sl.registerLazySingleton<SocketService>(() => SocketService(sl<SecureStorage>()));
