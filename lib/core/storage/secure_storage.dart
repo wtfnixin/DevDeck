@@ -10,6 +10,8 @@ class SecureStorage {
   static const String _keyDeviceId = 'device_id';
   static const String _keyDeviceName = 'device_name';
   static const String _keyDesktopSwipeFingers = 'desktop_swipe_fingers';
+  static const String _keyKeycapSoundEnabled = 'keycap_sound_enabled';
+  static const String _keyKeycapSoundPack = 'keycap_sound_pack';
   static const String _keySnoozedUpdateVersion = 'snoozed_update_version';
 
   final Box _box;
@@ -73,6 +75,12 @@ class SecureStorage {
 
   int getDesktopSwipeFingers() => _box.get(_keyDesktopSwipeFingers, defaultValue: 2) as int;
   Future<void> setDesktopSwipeFingers(int fingers) async => await _box.put(_keyDesktopSwipeFingers, fingers);
+
+  bool getKeycapSoundEnabled() => _box.get(_keyKeycapSoundEnabled, defaultValue: false) as bool;
+  Future<void> setKeycapSoundEnabled(bool enabled) async => await _box.put(_keyKeycapSoundEnabled, enabled);
+
+  String getKeycapSoundPack() => _box.get(_keyKeycapSoundPack, defaultValue: 'mechanical') as String;
+  Future<void> setKeycapSoundPack(String pack) async => await _box.put(_keyKeycapSoundPack, pack);
 
   String? getSnoozedUpdateVersion() => _box.get(_keySnoozedUpdateVersion) as String?;
   Future<void> setSnoozedUpdateVersion(String version) async => await _box.put(_keySnoozedUpdateVersion, version);

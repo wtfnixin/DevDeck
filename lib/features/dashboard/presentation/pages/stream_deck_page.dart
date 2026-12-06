@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/network/socket_service.dart';
+import '../../../../core/services/keycap_sound_service.dart';
 import '../../../../core/storage/secure_storage.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/dependency_injection/injection_container.dart';
@@ -281,6 +282,7 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
 
   void _executeKey(DeckKey key) {
     HapticFeedback.mediumImpact();
+    unawaited(sl<KeycapSoundService>().playKeycapPress());
     String eventName = '';
     Map<String, dynamic> payload = {'id': key.id};
 

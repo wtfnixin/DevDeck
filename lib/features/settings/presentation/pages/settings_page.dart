@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/dependency_injection/injection_container.dart';
 import '../../../../core/services/app_update_service.dart';
+import '../../../../core/services/keycap_sound_service.dart';
 import '../../../../core/storage/secure_storage.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../authentication/presentation/bloc/auth_bloc.dart';
@@ -23,6 +26,8 @@ class _SettingsPageState extends State<SettingsPage> {
   final _updateService = sl<AppUpdateService>();
   late bool _clipboardEnabled;
   late int _desktopSwipeFingers;
+  late bool _keycapSoundEnabled;
+  late KeycapSoundPack _keycapSoundPack;
   String _currentAppVersion = 'Loading...';
   bool _isCheckingUpdate = false;
 
@@ -31,6 +36,8 @@ class _SettingsPageState extends State<SettingsPage> {
     super.initState();
     _clipboardEnabled = _secureStorage.getClipboardSyncEnabled();
     _desktopSwipeFingers = _secureStorage.getDesktopSwipeFingers();
+    _keycapSoundEnabled = _secureStorage.getKeycapSoundEnabled();
+    _keycapSoundPack = KeycapSoundPack.fromId(_secureStorage.getKeycapSoundPack());
     _updateService.getCurrentVersion().then((ver) {
       if (mounted) setState(() => _currentAppVersion = 'v$ver');
     });
@@ -102,6 +109,33 @@ class _SettingsPageState extends State<SettingsPage> {
                       });
                       context.read<ClipboardBloc>().add(ClipboardToggleSync(val));
                     },
+                  ),
+                  const Divider(color: Colors.white12, height: 1),
+                  SwitchListTile(
+                    value: _keycapSoundEnabled,
+                    title: const Text('Keycap Sound Feedback', style: TextStyle(fontWeight: FontWeight.w600)),
+                    subtitle: const Text('Play a sound when a macro key is pressed', style: TextStyle(fontSize: 12)),
+                    activeColor: AppTheme.primaryColor,
+                    onChanged: (val) {
+                      setState(() => _keycapSoundEnabled = val);
+                      unawaited(_secureStorage.setKeycapSoundEnabled(val));
+                      if (val) {
+                        unawaited(sl<KeycapSoundService>().preview(_keycapSoundPack));
+                      }
+                    },
+                  ),
+                  const Divider(color: Colors.white12, height: 1),
+                  ListTile(
+                    title: const Text(
+                      'Soundpack',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: Text(
+                      _keycapSoundPack.label,
+                      style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded, color: AppTheme.textSecondary),
+                    onTap: () => _showSoundpackDialog(context),
                   ),
                   const Divider(color: Colors.white12, height: 1),
                   ListTile(
@@ -229,6 +263,42 @@ class _SettingsPageState extends State<SettingsPage> {
       default:
         return 'Disabled';
     }
+  }
+
+  void _showSoundpackDialog(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Keycap Soundpack'),
+        content: RadioGroup<KeycapSoundPack>(
+          groupValue: _keycapSoundPack,
+          onChanged: (selected) {
+            if (selected == null) return;
+            setState(() => _keycapSoundPack = selected);
+            unawaited(_secureStorage.setKeycapSoundPack(selected.id));
+            unawaited(sl<KeycapSoundService>().preview(selected));
+            Navigator.pop(dialogContext);
+          },
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: KeycapSoundPack.values.map((pack) {
+              return RadioListTile<KeycapSoundPack>(
+                value: pack,
+                title: Text(pack.label),
+                activeColor: AppTheme.primaryColor,
+                contentPadding: EdgeInsets.zero,
+              );
+            }).toList(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
   }
 
   void _showSwipeGestureDialog(BuildContext context) {

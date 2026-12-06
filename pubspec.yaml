@@ -25,6 +25,7 @@ dependencies:
   uuid: ^4.3.3
   crypto: ^3.0.3
   path_provider: ^2.1.2
+  audioplayers: ^6.1.0
 
 dev_dependencies:
   flutter_test:
@@ -40,6 +41,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/
+    - assets/sounds/
 
 flutter_launcher_icons:
   android: "launcher_icon"
