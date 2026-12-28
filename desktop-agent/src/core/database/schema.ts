@@ -56,4 +56,28 @@ CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS deck_screens (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    type TEXT NOT NULL DEFAULT 'custom',
+    order_index INTEGER NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS deck_slots (
+    id TEXT PRIMARY KEY,
+    screen_id TEXT NOT NULL,
+    slot_index INTEGER NOT NULL,
+    item_type TEXT NOT NULL,
+    item_id TEXT NOT NULL,
+    UNIQUE(screen_id, slot_index),
+    FOREIGN KEY (screen_id) REFERENCES deck_screens(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS icon_cache (
+    exe_path TEXT PRIMARY KEY,
+    mtime_ms INTEGER NOT NULL DEFAULT 0,
+    icon_data TEXT NOT NULL
+);
 `;
