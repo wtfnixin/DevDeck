@@ -7,9 +7,19 @@ import { WebsiteRegistryService } from '../services/websiteRegistryService';
 import { ClipboardService } from '../services/clipboardService';
 import { WorkspaceService } from '../services/workspaceService';
 import { AppDiscoveryService } from '../services/appDiscoveryService';
+import { DeckScreenService, SYSTEM_ACTIONS } from '../services/deckScreenService';
 import { DeviceRepository } from '../repositories/deviceRepository';
 import { ShortcutResolver } from '../utils/shortcutResolver';
-import { pairingRequestSchema } from '../core/validation/zodSchemas';
+import {
+  pairingRequestSchema,
+  deckScreenCreateSchema,
+  deckScreenRenameSchema,
+  deckScreenDeleteSchema,
+  deckScreenReorderSchema,
+  deckSlotAssignSchema,
+  deckSlotClearSchema,
+  deckSlotSwapSchema,
+} from '../core/validation/zodSchemas';
 import { appEvents, EVENTS } from '../core/events/eventEmitter';
 import { db } from '../core/database/connection';
 import { env } from '../core/config/env';
@@ -38,6 +48,17 @@ function broadcastDeviceStatus(io: Server): void {
     });
   } catch (error) {
     logger.error('Failed to broadcast device status:', error);
+  }
+}
+
+function broadcastDeckScreens(io: Server): void {
+  try {
+    io.emit('deck:screens:updated', {
+      screens: DeckScreenService.getHydratedScreens(),
+      systemActions: SYSTEM_ACTIONS,
+    });
+  } catch (error) {
+    logger.error('Failed to broadcast deck screens:', error);
   }
 }
 
@@ -162,9 +183,15 @@ export function registerSocketEvents(io: Server, socket: Socket): void {
     socket.on('launcher:register-app', (payload: any, callback?: (res: any) => void) => {
       try {
         const app = AppRegistryService.registerApp(payload);
+        if (payload?.targetScreenId && typeof payload?.targetSlotIndex === 'number') {
+          DeckScreenService.assignSlot(payload.targetScreenId, payload.targetSlotIndex, 'app', app.id);
+        } else {
+          DeckScreenService.assignToNextOpenSlot('app', app.id, payload?.targetScreenId);
+        }
         const res = { success: true, app };
         if (callback) callback(res);
         io.emit('launcher:apps:updated', { apps: AppRegistryService.getAllApps() });
+        broadcastDeckScreens(io);
       } catch (error: any) {
         logger.error('Failed to handle launcher:register-app event:', error);
         if (callback) callback({ success: false, error: error.message });
@@ -186,17 +213,33 @@ export function registerSocketEvents(io: Server, socket: Socket): void {
       }
     });
 
-    // Launcher: Extract icon for discovered installed app on demand
-    socket.on('launcher:extract-discovered-icon', (payload: { path: string }, callback?: (res: any) => void) => {
+    // Launcher: Extract icon for discovered installed app on demand (async + cached)
+    socket.on('launcher:extract-discovered-icon', async (payload: { path: string }, callback?: (res: any) => void) => {
       try {
         if (!payload || !payload.path) {
           throw new Error('Missing application path');
         }
-        const icon = AppRegistryService.extractExeIcon(payload.path);
+        const icon = await AppRegistryService.extractExeIconAsync(payload.path);
         const res = { success: true, icon };
         if (callback) callback(res);
       } catch (error: any) {
         logger.error('Failed to extract discovered icon:', error);
+        if (callback) callback({ success: false, error: error.message });
+      }
+    });
+
+    // Launcher: Batch-extract icons for discovered apps (async + persistent cache)
+    socket.on('launcher:extract-discovered-icons', async (payload: { paths: string[] }, callback?: (res: any) => void) => {
+      try {
+        const paths = Array.isArray(payload?.paths) ? payload.paths.slice(0, 32) : [];
+        if (paths.length === 0) {
+          if (callback) callback({ success: true, icons: {} });
+          return;
+        }
+        const icons = await AppRegistryService.extractExeIconsBatch(paths);
+        if (callback) callback({ success: true, icons });
+      } catch (error: any) {
+        logger.error('Failed to batch-extract discovered icons:', error);
         if (callback) callback({ success: false, error: error.message });
       }
     });
@@ -208,9 +251,11 @@ export function registerSocketEvents(io: Server, socket: Socket): void {
           throw new Error('Missing app ID');
         }
         AppRegistryService.deleteApp(payload.id);
+        DeckScreenService.removeItemFromAllSlots('app', payload.id);
         const res = { success: true };
         if (callback) callback(res);
         io.emit('launcher:apps:updated', { apps: AppRegistryService.getAllApps() });
+        broadcastDeckScreens(io);
       } catch (error: any) {
         logger.error('Failed to handle launcher:delete-app event:', error);
         if (callback) callback({ success: false, error: error.message });
@@ -218,7 +263,7 @@ export function registerSocketEvents(io: Server, socket: Socket): void {
     });
 
     // Launcher: Register app directly from dropped file path
-    socket.on('launcher:register-from-file', async (payload: { filePath: string; category?: string }, callback?: (res: any) => void) => {
+    socket.on('launcher:register-from-file', async (payload: { filePath: string; category?: string; icon?: string | null; targetScreenId?: string; targetSlotIndex?: number }, callback?: (res: any) => void) => {
       try {
         if (!payload || !payload.filePath) {
           throw new Error('Missing file path');
@@ -233,15 +278,21 @@ export function registerSocketEvents(io: Server, socket: Socket): void {
         const app = AppRegistryService.registerApp({
           name: friendlyName,
           executablePath: resolvedPath,
-          icon: null,
+          icon: payload.icon && payload.icon.startsWith('data:image/') ? payload.icon : null,
           category: payload.category || 'Developer',
         });
 
+        if (payload.targetScreenId && typeof payload.targetSlotIndex === 'number') {
+          DeckScreenService.assignSlot(payload.targetScreenId, payload.targetSlotIndex, 'app', app.id);
+        } else {
+          DeckScreenService.assignToNextOpenSlot('app', app.id, payload.targetScreenId);
+        }
 
         logger.info(`✨ Successfully registered app from drop: ${app.name} (${resolvedPath})`);
         const res = { success: true, app };
         if (callback) callback(res);
         io.emit('launcher:apps:updated', { apps: AppRegistryService.getAllApps() });
+        broadcastDeckScreens(io);
       } catch (error: any) {
         logger.error('Failed to register app from dropped file:', error);
         if (callback) callback({ success: false, error: error.message });
@@ -356,9 +407,15 @@ export function registerSocketEvents(io: Server, socket: Socket): void {
     socket.on('launcher:register-website', (payload: any, callback?: (res: any) => void) => {
       try {
         const website = WebsiteRegistryService.registerWebsite(payload);
+        if (payload?.targetScreenId && typeof payload?.targetSlotIndex === 'number') {
+          DeckScreenService.assignSlot(payload.targetScreenId, payload.targetSlotIndex, 'website', website.id);
+        } else {
+          DeckScreenService.assignToNextOpenSlot('website', website.id, payload?.targetScreenId);
+        }
         const res = { success: true, website };
         if (callback) callback(res);
         io.emit('launcher:websites:updated', { websites: WebsiteRegistryService.getAllWebsites() });
+        broadcastDeckScreens(io);
       } catch (error: any) {
         logger.error('Failed to handle launcher:register-website event:', error);
         if (callback) callback({ success: false, error: error.message });
@@ -372,9 +429,11 @@ export function registerSocketEvents(io: Server, socket: Socket): void {
           throw new Error('Missing website ID');
         }
         WebsiteRegistryService.deleteWebsite(payload.id);
+        DeckScreenService.removeItemFromAllSlots('website', payload.id);
         const res = { success: true };
         if (callback) callback(res);
         io.emit('launcher:websites:updated', { websites: WebsiteRegistryService.getAllWebsites() });
+        broadcastDeckScreens(io);
       } catch (error: any) {
         logger.error('Failed to handle launcher:delete-website event:', error);
         if (callback) callback({ success: false, error: error.message });
@@ -413,9 +472,17 @@ export function registerSocketEvents(io: Server, socket: Socket): void {
     socket.on('workspace:register', (payload: any, callback?: (res: any) => void) => {
       try {
         const success = WorkspaceService.registerWorkspace(payload);
+        if (success && payload?.id) {
+          if (payload?.targetScreenId && typeof payload?.targetSlotIndex === 'number') {
+            DeckScreenService.assignSlot(payload.targetScreenId, payload.targetSlotIndex, 'workspace', payload.id);
+          } else {
+            DeckScreenService.assignToNextOpenSlot('workspace', payload.id, payload?.targetScreenId);
+          }
+        }
         const res = { success };
         if (callback) callback(res);
         io.emit('workspace:list:updated', { workspaces: WorkspaceService.getAllWorkspaces() });
+        broadcastDeckScreens(io);
       } catch (error: any) {
         logger.error('Failed to handle workspace:register event:', error);
         if (callback) callback({ success: false, error: error.message });
@@ -429,11 +496,132 @@ export function registerSocketEvents(io: Server, socket: Socket): void {
           throw new Error('Missing workspace ID');
         }
         const success = WorkspaceService.deleteWorkspace(payload.id);
+        DeckScreenService.removeItemFromAllSlots('workspace', payload.id);
         const res = { success };
         if (callback) callback(res);
         io.emit('workspace:list:updated', { workspaces: WorkspaceService.getAllWorkspaces() });
+        broadcastDeckScreens(io);
       } catch (error: any) {
         logger.error('Failed to handle workspace:delete event:', error);
+        if (callback) callback({ success: false, error: error.message });
+      }
+    });
+
+    // Deck Screens: Get all screens with hydrated slots
+    socket.on('deck:screens:get', (dataOrCallback?: any, callback?: (res: any) => void) => {
+      const cb = typeof dataOrCallback === 'function' ? dataOrCallback : (typeof callback === 'function' ? callback : undefined);
+      try {
+        const screens = DeckScreenService.getHydratedScreens();
+        const res = { success: true, screens, systemActions: SYSTEM_ACTIONS };
+        if (cb) cb(res);
+        socket.emit('deck:screens:response', res);
+      } catch (error: any) {
+        logger.error('Failed to handle deck:screens:get:', error);
+        if (cb) cb({ success: false, error: error.message });
+      }
+    });
+
+    // Deck Screens: Create a new screen
+    socket.on('deck:screen:create', (payload: any, callback?: (res: any) => void) => {
+      try {
+        const parsed = deckScreenCreateSchema.safeParse(payload);
+        if (!parsed.success) throw new Error(parsed.error.issues[0]?.message || 'Invalid screen payload');
+        const screen = DeckScreenService.createScreen(parsed.data.name, parsed.data.type);
+        const screens = DeckScreenService.getHydratedScreens();
+        if (callback) callback({ success: true, screen, screens });
+        broadcastDeckScreens(io);
+      } catch (error: any) {
+        logger.error('Failed to handle deck:screen:create:', error);
+        if (callback) callback({ success: false, error: error.message });
+      }
+    });
+
+    // Deck Screens: Rename a screen
+    socket.on('deck:screen:rename', (payload: any, callback?: (res: any) => void) => {
+      try {
+        const parsed = deckScreenRenameSchema.safeParse(payload);
+        if (!parsed.success) throw new Error(parsed.error.issues[0]?.message || 'Invalid rename payload');
+        DeckScreenService.renameScreen(parsed.data.id, parsed.data.name);
+        const screens = DeckScreenService.getHydratedScreens();
+        if (callback) callback({ success: true, screens });
+        broadcastDeckScreens(io);
+      } catch (error: any) {
+        logger.error('Failed to handle deck:screen:rename:', error);
+        if (callback) callback({ success: false, error: error.message });
+      }
+    });
+
+    // Deck Screens: Delete a screen
+    socket.on('deck:screen:delete', (payload: any, callback?: (res: any) => void) => {
+      try {
+        const parsed = deckScreenDeleteSchema.safeParse(payload);
+        if (!parsed.success) throw new Error(parsed.error.issues[0]?.message || 'Invalid delete payload');
+        DeckScreenService.deleteScreen(parsed.data.id);
+        const screens = DeckScreenService.getHydratedScreens();
+        if (callback) callback({ success: true, screens });
+        broadcastDeckScreens(io);
+      } catch (error: any) {
+        logger.error('Failed to handle deck:screen:delete:', error);
+        if (callback) callback({ success: false, error: error.message });
+      }
+    });
+
+    // Deck Screens: Reorder screens
+    socket.on('deck:screen:reorder', (payload: any, callback?: (res: any) => void) => {
+      try {
+        const parsed = deckScreenReorderSchema.safeParse(payload);
+        if (!parsed.success) throw new Error(parsed.error.issues[0]?.message || 'Invalid reorder payload');
+        DeckScreenService.reorderScreens(parsed.data.orderedIds);
+        const screens = DeckScreenService.getHydratedScreens();
+        if (callback) callback({ success: true, screens });
+        broadcastDeckScreens(io);
+      } catch (error: any) {
+        logger.error('Failed to handle deck:screen:reorder:', error);
+        if (callback) callback({ success: false, error: error.message });
+      }
+    });
+
+    // Deck Slots: Assign an item to a slot
+    socket.on('deck:slot:assign', (payload: any, callback?: (res: any) => void) => {
+      try {
+        const parsed = deckSlotAssignSchema.safeParse(payload);
+        if (!parsed.success) throw new Error(parsed.error.issues[0]?.message || 'Invalid slot assign payload');
+        DeckScreenService.assignSlot(parsed.data.screenId, parsed.data.slotIndex, parsed.data.itemType, parsed.data.itemId);
+        const screens = DeckScreenService.getHydratedScreens();
+        if (callback) callback({ success: true, screens });
+        broadcastDeckScreens(io);
+      } catch (error: any) {
+        logger.error('Failed to handle deck:slot:assign:', error);
+        if (callback) callback({ success: false, error: error.message });
+      }
+    });
+
+    // Deck Slots: Clear a slot
+    socket.on('deck:slot:clear', (payload: any, callback?: (res: any) => void) => {
+      try {
+        const parsed = deckSlotClearSchema.safeParse(payload);
+        if (!parsed.success) throw new Error(parsed.error.issues[0]?.message || 'Invalid slot clear payload');
+        DeckScreenService.clearSlot(parsed.data.screenId, parsed.data.slotIndex);
+        const screens = DeckScreenService.getHydratedScreens();
+        if (callback) callback({ success: true, screens });
+        broadcastDeckScreens(io);
+      } catch (error: any) {
+        logger.error('Failed to handle deck:slot:clear:', error);
+        if (callback) callback({ success: false, error: error.message });
+      }
+    });
+
+    // Deck Slots: Swap/move two slots
+    socket.on('deck:slot:swap', (payload: any, callback?: (res: any) => void) => {
+      try {
+        const parsed = deckSlotSwapSchema.safeParse(payload);
+        if (!parsed.success) throw new Error(parsed.error.issues[0]?.message || 'Invalid slot swap payload');
+        DeckScreenService.swapSlots(parsed.data.fromScreenId, parsed.data.fromSlot, parsed.data.toScreenId, parsed.data.toSlot);
+        const screens = DeckScreenService.getHydratedScreens();
+        if (callback) callback({ success: true, screens });
+        broadcastDeckScreens(io);
+      } catch (error: any) {
+        logger.error('Failed to handle deck:slot:swap:', error);
         if (callback) callback({ success: false, error: error.message });
       }
     });
