@@ -33,12 +33,13 @@
             <span>Pairing</span>
           </button>
 
-          <button class="nav-item" data-page="page-apps">
+          <button class="nav-item" data-page="page-deck">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <rect x="2" y="6" width="20" height="12" rx="4"/>
-              <path d="M6 12h4M8 10v4M15 11h.01M18 13h.01"/>
+              <rect x="3" y="4" width="18" height="7" rx="1.5"/>
+              <rect x="3" y="13" width="8" height="7" rx="1.5"/>
+              <rect x="13" y="13" width="8" height="7" rx="1.5"/>
             </svg>
-            <span>Deck Apps</span>
+            <span>Deck Builder</span>
           </button>
 
           <button class="nav-item" data-page="page-clipboard">
@@ -319,128 +320,147 @@
         </div>
 
         <!-- ========================================================
-             PAGE 2: DECK APPS (DRAG & DROP + ALL REGISTERED APPS)
+             PAGE: DECK BUILDER (PHONEDECK-STYLE STUDIO LAYOUT)
              ======================================================== -->
-        <div class="page-view" id="page-apps">
-          
-          <!-- Card 1: Drag & Drop Area -->
-          <section class="card" id="card-apps-dropzone">
-            <div class="card-title-row">
-              <div class="title-icon">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#55B9AA" stroke-width="2">
-                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-                  <polyline points="17 8 12 3 7 8"/>
-                  <line x1="12" y1="3" x2="12" y2="15"/>
-                </svg>
-              </div>
-              <div class="title-text">
-                <h2>Drag & Drop Application Manager</h2>
-                <p>Drop an executable file (.exe) or desktop shortcut (.lnk) here to register it on DevDeck.</p>
-              </div>
-            </div>
-
-            <!-- Large Drop Target Zone -->
-            <div class="drop-target-area" id="drop-target-zone">
-              <input type="file" id="file-picker-input" accept=".exe,.lnk,.bat,.cmd" style="display: none;" />
-              <div class="drop-folder-icon">
-                <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#9AA3A5" stroke-width="1.8">
-                  <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
-                </svg>
-              </div>
-              <div class="drop-primary-text">Drop executable / shortcut here to register</div>
-              <div class="drop-secondary-text">Supports .exe, .lnk, or application shortcuts — or click to browse</div>
-            </div>
-
-            <!-- Category Chips Row -->
-            <div class="categories-row">
-              <span class="categories-label">Assign Category:</span>
-              <div class="chips-container" id="category-chips">
-                <button class="category-chip active" data-category="Developer">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#55B9AA" stroke-width="2">
-                    <polyline points="16 18 22 12 16 6"/>
-                    <polyline points="8 6 2 12 8 18"/>
+        <div class="page-view" id="page-deck">
+          <div class="pd-studio">
+            <!-- LEFT PAGES SIDEBAR -->
+            <aside class="pd-sidebar">
+              <!-- Connected Phone Card -->
+              <div class="pd-device-card" id="pd-device-card">
+                <div class="pd-device-ico">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                    <rect x="6" y="2" width="12" height="20" rx="3"/>
+                    <line x1="12" y1="18" x2="12.01" y2="18"/>
                   </svg>
-                  <span>Developer</span>
-                  <span class="chip-count" id="count-dev">(3)</span>
-                </button>
-
-                <button class="category-chip" data-category="Utility">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#9AA3A5" stroke-width="2">
-                    <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>
-                  </svg>
-                  <span>Utility</span>
-                  <span class="chip-count" id="count-util">(2)</span>
-                </button>
-
-                <button class="category-chip" data-category="Media">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#9AA3A5" stroke-width="2">
-                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
-                    <circle cx="8.5" cy="8.5" r="1.5"/>
-                    <polyline points="21 15 16 10 5 21"/>
-                  </svg>
-                  <span>Media</span>
-                  <span class="chip-count" id="count-media">(1)</span>
-                </button>
-
-                <button class="category-chip" data-category="ALL">
-                  <span>Show All</span>
-                </button>
-              </div>
-            </div>
-          </section>
-
-          <!-- Card 2: Registered Applications Full List/Grid -->
-          <section class="card" id="card-apps-list">
-            <div class="apps-header-row">
-              <div class="apps-header-left">
-                <div class="card-title-row" style="margin-bottom: 0;">
-                  <div class="title-icon">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#9AA3A5" stroke-width="2">
-                      <rect x="2" y="6" width="20" height="12" rx="4"/>
-                      <path d="M6 12h4M8 10v4M15 11h.01M18 13h.01"/>
-                    </svg>
+                </div>
+                <div class="pd-device-meta">
+                  <div class="pd-device-name" id="pd-device-name">No Device Paired</div>
+                  <div class="pd-device-status" id="pd-device-status">
+                    <span class="pd-status-dot off" id="pd-status-dot"></span>
+                    <span id="pd-status-text">Offline</span>
                   </div>
-                  <div class="title-text">
-                    <h2>Registered Deck Applications</h2>
-                    <p>All applications synced with your DevDeck remote controller.</p>
-                  </div>
+                  <div class="pd-device-sub" id="pd-device-sub">Open DevDeck mobile app</div>
                 </div>
               </div>
 
-              <div class="apps-header-actions">
-                <div class="search-input-wrapper">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#9AA3A5" stroke-width="2">
-                    <circle cx="11" cy="11" r="8"/>
-                    <line x1="21" y1="21" x2="16.65" y2="16.65"/>
-                  </svg>
-                  <input type="text" id="app-search-input" placeholder="Filter applications..." />
+              <!-- Pages Header -->
+              <div class="pd-pages-header">Pages</div>
+
+              <!-- Draggable Mini-Preview Pages List -->
+              <div class="pd-pages-list" id="pd-pages-list">
+                <!-- Populated dynamically -->
+              </div>
+
+              <!-- Dashed New Page Button -->
+              <button class="pd-new-page-btn" id="deck-add-screen-btn" title="Add a new page">
+                <span class="pd-new-page-plus">+</span>
+                <span>New Page</span>
+              </button>
+            </aside>
+
+            <!-- RIGHT MAIN CANVAS -->
+            <div class="pd-main">
+              <!-- Top Title Row -->
+              <div class="pd-main-header">
+                <div class="pd-title-block">
+                  <div class="pd-title-row">
+                    <h1 class="pd-page-title" id="deck-active-name">Main Deck</h1>
+                    <button class="pd-subtle-btn" id="deck-rename-screen-btn" title="Rename page">Rename</button>
+                    <button class="pd-subtle-btn danger" id="deck-delete-screen-btn" title="Delete page">Delete</button>
+                  </div>
+                  <p class="pd-page-sub">Click an empty slot to add an action · Drag from below or reorder slots</p>
                 </div>
-                <button class="terminal-ctrl-btn" id="scan-apps-btn" title="Scan PC for installed applications">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <circle cx="12" cy="12" r="10"/>
-                    <path d="m4.93 4.93 4.24 4.24"/>
-                    <path d="m14.83 9.17 4.24-4.24"/>
-                    <path d="m14.83 14.83 4.24 4.24"/>
-                    <path d="m9.17 14.83-4.24 4.24"/>
-                  </svg>
-                  <span>Auto-Detect Apps</span>
-                </button>
+                <div class="pd-live-pill" id="pd-live-pill">
+                  <span class="pd-live-dot"></span>
+                  <span>LIVE</span>
+                </div>
+              </div>
+
+              <!-- Centered Realistic Landscape Phone Bezel -->
+              <div class="pd-stage">
+                <div class="pd-phone-bezel">
+                  <div class="pd-phone-screen">
+                    <div class="pd-phone-grid" id="deck-grid-4x2">
+                      <!-- 8 icon-only keycap slots -->
+                    </div>
+                    <div class="pd-phone-dots" id="pd-phone-dots">
+                      <!-- Dynamic page dots -->
+                    </div>
+                    <div class="pd-phone-homebar"></div>
+                  </div>
+                </div>
+                <div class="pd-mirror-caption" id="pd-mirror-caption">
+                  <span class="pd-status-dot off" id="pd-mirror-dot"></span>
+                  <span id="pd-mirror-text">Waiting for mobile device · landscape</span>
+                </div>
+              </div>
+
+              <!-- Bottom Searchable Icon Dock -->
+              <div class="pd-dock">
+                <div class="pd-dock-header">
+                  <div class="pd-dock-tabs" id="deck-palette-tabs">
+                    <button class="pd-dock-tab active" data-palette="app">Apps</button>
+                    <button class="pd-dock-tab" data-palette="website">Websites</button>
+                    <button class="pd-dock-tab" data-palette="workspace">Workflows</button>
+                    <button class="pd-dock-tab" data-palette="system_action">System Controls</button>
+                  </div>
+                  <div class="pd-dock-actions">
+                    <input type="file" id="pd-file-picker" accept=".exe,.lnk,.bat,.cmd" style="display: none;" />
+                    <button class="pd-subtle-btn" id="pd-add-exe-btn" title="Browse for an .exe or .lnk file">+ Add .exe</button>
+                    <button class="pd-subtle-btn" id="pd-scan-apps-btn" title="View running and installed PC apps">PC Apps</button>
+                    <div class="pd-search-wrap">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="11" cy="11" r="8"/>
+                        <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                      </svg>
+                      <input type="text" id="pd-palette-search" placeholder="Search" />
+                      <span class="pd-palette-count" id="pd-palette-count">0</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="pd-dock-grid" id="deck-palette-grid">
+                  <!-- Icon tiles populated dynamically -->
+                </div>
               </div>
             </div>
+          </div>
+        </div>
 
-            <!-- Full Grid of App Cards -->
-            <div class="apps-full-grid" id="apps-full-grid">
-              <!-- Dynamically populated via JS -->
+        <!-- Discovered Running & Installed PC Apps Modal -->
+        <div class="pd-modal-backdrop" id="pd-apps-modal-backdrop" style="display: none;">
+          <div class="pd-modal pd-apps-modal" role="dialog" aria-modal="true">
+            <div class="pd-apps-modal-head">
+              <div>
+                <h3 class="pd-modal-title">Running &amp; Installed PC Apps</h3>
+                <p class="pd-modal-desc">Add any app directly to your active Stream Deck page.</p>
+              </div>
+              <button class="pd-subtle-btn" id="pd-apps-modal-close">Close</button>
             </div>
-
-            <!-- Empty State -->
-            <div class="apps-empty-state" id="apps-empty-state" style="display: none;">
-              <div class="empty-icon">📂</div>
-              <h3>No applications in this category</h3>
-              <p>Drag and drop an executable (.exe) or shortcut (.lnk) above to register it.</p>
+            <div class="pd-search-wrap" style="width: 100%;">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="11" cy="11" r="8"/>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+              </svg>
+              <input type="text" id="pd-apps-modal-search" placeholder="Search running or installed apps..." style="width: 100%;" />
             </div>
-          </section>
+            <div class="pd-apps-modal-list" id="pd-apps-modal-list">
+              <!-- Populated dynamically -->
+            </div>
+          </div>
+        </div>
 
+        <!-- Custom Input Modal (Electron-safe replacement for prompt/confirm) -->
+        <div class="pd-modal-backdrop" id="pd-modal-backdrop" style="display: none;">
+          <div class="pd-modal" role="dialog" aria-modal="true">
+            <h3 class="pd-modal-title" id="pd-modal-title">New Page</h3>
+            <p class="pd-modal-desc" id="pd-modal-desc">Enter a name for this Stream Deck page.</p>
+            <input type="text" class="pd-modal-input" id="pd-modal-input" maxlength="40" placeholder="Page name..." />
+            <div class="pd-modal-actions">
+              <button class="pd-subtle-btn" id="pd-modal-cancel">Cancel</button>
+              <button class="clip-action-btn primary" id="pd-modal-confirm">Save</button>
+            </div>
+          </div>
         </div>
 
         <!-- ========================================================
