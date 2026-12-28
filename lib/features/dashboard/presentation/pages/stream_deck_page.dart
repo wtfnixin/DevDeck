@@ -11,7 +11,21 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/dependency_injection/injection_container.dart';
 import '../../../../core/utils/three_finger_swipe_detector.dart';
 
-enum DeckKeyType { app, website, workspace }
+enum DeckKeyType { app, website, workspace, systemAction }
+
+class DeckScreen {
+  final String id;
+  final String name;
+  final String type; // 'custom' | 'system'
+  final List<DeckKey?> slots; // Always length 8
+
+  DeckScreen({
+    required this.id,
+    required this.name,
+    required this.type,
+    required this.slots,
+  });
+}
 
 class DeckKey {
   final String id;
@@ -86,9 +100,8 @@ class StreamDeckPage extends StatefulWidget {
 
 class _StreamDeckPageState extends State<StreamDeckPage> {
   final SocketService _socketService = sl<SocketService>();
-  List<DeckKey> _keys = [];
+  List<DeckScreen> _screens = [];
   bool _isLoading = true;
-  bool _isEditMode = false;
 
   String? _activeGestureFeedback;
   IconData? _activeGestureIcon;
@@ -181,13 +194,74 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
     _loadAllKeys();
 
     // Listen to updates from server to automatically refresh
+    _socketService.on('deck:screens:updated', _handleDeckScreensUpdated);
     _socketService.on('launcher:apps:updated', (_) => _loadAllKeys());
     _socketService.on('launcher:websites:updated', (_) => _loadAllKeys());
     _socketService.on('workspace:list:updated', (_) => _loadAllKeys());
   }
 
+  void _handleDeckScreensUpdated(dynamic data) {
+    if (!mounted || data is! Map || data['screens'] is! List) return;
+    _applyRawScreens(data['screens'] as List);
+  }
+
+  DeckKeyType _parseItemType(String? raw) {
+    switch (raw) {
+      case 'website':
+        return DeckKeyType.website;
+      case 'workspace':
+        return DeckKeyType.workspace;
+      case 'system_action':
+        return DeckKeyType.systemAction;
+      default:
+        return DeckKeyType.app;
+    }
+  }
+
+  void _applyRawScreens(List rawScreens) {
+    final List<DeckScreen> parsed = [];
+    for (final s in rawScreens) {
+      if (s is! Map) continue;
+      final List<DeckKey?> slots = List<DeckKey?>.filled(8, null);
+      if (s['slots'] is List) {
+        final rawSlots = s['slots'] as List;
+        for (int i = 0; i < rawSlots.length && i < 8; i++) {
+          final slot = rawSlots[i];
+          if (slot is Map) {
+            slots[i] = DeckKey(
+              id: (slot['itemId'] ?? '').toString(),
+              name: (slot['name'] ?? '').toString(),
+              iconName: (slot['icon'] ?? 'rocket').toString(),
+              type: _parseItemType(slot['itemType']?.toString()),
+              payload: (slot['payload'] ?? '').toString(),
+            );
+          }
+        }
+      }
+      parsed.add(DeckScreen(
+        id: (s['id'] ?? '').toString(),
+        name: (s['name'] ?? 'Deck').toString(),
+        type: (s['type'] ?? 'custom').toString(),
+        slots: slots,
+      ));
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _screens = parsed;
+      _isLoading = false;
+      if (_screens.isNotEmpty && _currentPage >= _screens.length) {
+        _currentPage = _screens.length - 1;
+        if (_pageController.hasClients) {
+          _pageController.jumpToPage(_currentPage);
+        }
+      }
+    });
+  }
+
   @override
   void dispose() {
+    _socketService.off('deck:screens:updated');
     _socketService.off('launcher:apps:updated');
     _socketService.off('launcher:websites:updated');
     _socketService.off('workspace:list:updated');
@@ -211,80 +285,30 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
 
   Future<void> _loadAllKeys() async {
     if (!mounted) return;
-    setState(() => _isLoading = true);
-
-    final List<DeckKey> loadedKeys = [];
-
-    // Load Apps
-    final appsCompleter = Completer<void>();
-    _socketService.emit('launcher:apps', null, ack: (response) {
-      if (response is Map && response['success'] == true && response['apps'] is List) {
-        for (var item in response['apps']) {
-          loadedKeys.add(DeckKey(
-            id: item['id'] ?? '',
-            name: item['name'] ?? '',
-            iconName: item['icon'] ?? 'rocket',
-            type: DeckKeyType.app,
-            payload: item['executablePath'] ?? '',
-          ));
-        }
-      }
-      appsCompleter.complete();
-    });
-
-    // Load Websites
-    final websCompleter = Completer<void>();
-    _socketService.emit('launcher:websites', null, ack: (response) {
-      if (response is Map && response['success'] == true && response['websites'] is List) {
-        for (var item in response['websites']) {
-          loadedKeys.add(DeckKey(
-            id: item['id'] ?? '',
-            name: item['name'] ?? '',
-            iconName: item['icon'] ?? 'globe',
-            type: DeckKeyType.website,
-            payload: item['url'] ?? '',
-          ));
-        }
-      }
-      websCompleter.complete();
-    });
-
-    // Load Workspaces
-    final wsCompleter = Completer<void>();
-    _socketService.emit('workspace:list', null, ack: (response) {
-      if (response is Map && response['success'] == true && response['workspaces'] is List) {
-        for (var item in response['workspaces']) {
-          loadedKeys.add(DeckKey(
-            id: item['id'] ?? '',
-            name: item['name'] ?? '',
-            iconName: item['icon'] ?? 'code',
-            type: DeckKeyType.workspace,
-            payload: item['description'] ?? '',
-          ));
-        }
-      }
-      wsCompleter.complete();
-    });
-
-    await Future.wait<void>([
-      appsCompleter.future,
-      websCompleter.future,
-      wsCompleter.future,
-    ]).timeout(const Duration(seconds: 4), onTimeout: () => []);
-
-    if (mounted) {
-      setState(() {
-        _keys = loadedKeys;
-        _isLoading = false;
-      });
+    if (_screens.isEmpty) {
+      setState(() => _isLoading = true);
     }
+
+    final completer = Completer<void>();
+    _socketService.emit('deck:screens:get', null, ack: (response) {
+      if (response is Map && response['success'] == true && response['screens'] is List) {
+        _applyRawScreens(response['screens'] as List);
+      } else if (mounted) {
+        setState(() => _isLoading = false);
+      }
+      if (!completer.isCompleted) completer.complete();
+    });
+
+    await completer.future.timeout(const Duration(seconds: 4), onTimeout: () {
+      if (mounted) setState(() => _isLoading = false);
+    });
   }
 
   void _executeKey(DeckKey key) {
     HapticFeedback.mediumImpact();
     unawaited(sl<KeycapSoundService>().playKeycapPress());
     String eventName = '';
-    Map<String, dynamic> payload = {'id': key.id};
+    Map<String, dynamic>? payload = {'id': key.id};
 
     switch (key.type) {
       case DeckKeyType.app:
@@ -296,6 +320,12 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
       case DeckKeyType.workspace:
         eventName = 'workspace:execute';
         break;
+      case DeckKeyType.systemAction:
+        eventName = key.payload.isNotEmpty ? key.payload : key.id;
+        payload = null;
+        _socketService.emit(eventName, payload);
+        _showFeedback(key.name, _getIconData(key.iconName));
+        return;
     }
 
     _socketService.emit(eventName, payload);
@@ -311,6 +341,7 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
   }
 
   void _deleteKey(DeckKey key) {
+    if (key.type == DeckKeyType.systemAction) return;
     _swipeDetector.reset();
     showDialog(
       context: context,
@@ -325,7 +356,7 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
           style: const TextStyle(color: AppTheme.textPrimary),
         ),
         content: Text(
-          'Are you sure you want to delete this action from the deck?',
+          'This will permanently remove this action from DevDeck and all screens.',
           style: TextStyle(color: AppTheme.textSecondary.withOpacity(0.8)),
         ),
         actions: [
@@ -354,6 +385,8 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
                 case DeckKeyType.workspace:
                   deleteEvent = 'workspace:delete';
                   break;
+                case DeckKeyType.systemAction:
+                  return;
               }
 
               _socketService.emit(deleteEvent, {'id': key.id}, ack: (_) {
@@ -367,6 +400,115 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
     );
   }
 
+  void _showKeyQuickActions(DeckScreen screen, int slotIndex, DeckKey key) {
+    if (_swipeDetector.shouldSuppressSingleFinger || _swipeDetector.isMultiTouchActive) return;
+    HapticFeedback.heavyImpact();
+    _swipeDetector.reset();
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: AppTheme.surfaceColor,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                key.name,
+                style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '${screen.name} · Slot ${slotIndex + 1}',
+                style: const TextStyle(color: AppTheme.textSecondary, fontSize: 12),
+              ),
+              const SizedBox(height: 12),
+              ListTile(
+                leading: const Icon(Icons.play_arrow_rounded, color: AppTheme.primaryColor),
+                title: const Text('Trigger Action', style: TextStyle(color: Colors.white)),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _executeKey(key);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.remove_circle_outline_rounded, color: Colors.amberAccent),
+                title: const Text('Remove from this Screen', style: TextStyle(color: Colors.white)),
+                subtitle: const Text('Keeps the action saved in Desktop Agent', style: TextStyle(color: AppTheme.textSecondary, fontSize: 11)),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _socketService.emit('deck:slot:clear', {
+                    'screenId': screen.id,
+                    'slotIndex': slotIndex,
+                  });
+                },
+              ),
+              if (key.type != DeckKeyType.systemAction)
+                ListTile(
+                  leading: const Icon(Icons.delete_forever_rounded, color: Colors.redAccent),
+                  title: const Text('Delete Permanently', style: TextStyle(color: Colors.redAccent)),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _deleteKey(key);
+                  },
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showEmptySlotActions(DeckScreen screen, int slotIndex) {
+    if (_swipeDetector.shouldSuppressSingleFinger || _swipeDetector.isMultiTouchActive) return;
+    HapticFeedback.selectionClick();
+    _swipeDetector.reset();
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: AppTheme.surfaceColor,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                '${screen.name} · Slot ${slotIndex + 1}',
+                style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 12),
+              ListTile(
+                leading: const Icon(Icons.add_circle_outline_rounded, color: AppTheme.primaryColor),
+                title: const Text('Create New Action', style: TextStyle(color: Colors.white)),
+                subtitle: const Text('App, website, or workflow for this slot', style: TextStyle(color: AppTheme.textSecondary, fontSize: 11)),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _showAddActionSheet(context, targetScreenId: screen.id, targetSlotIndex: slotIndex);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.desktop_windows_rounded, color: AppTheme.textSecondary),
+                title: const Text('Arrange Screens on Desktop', style: TextStyle(color: Colors.white70)),
+                subtitle: const Text('Open Deck Builder in the Windows Desktop Agent', style: TextStyle(color: AppTheme.textSecondary, fontSize: 11)),
+                onTap: () => Navigator.pop(ctx),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Color _getKeyColor(DeckKeyType type) {
     switch (type) {
       case DeckKeyType.app:
@@ -375,6 +517,8 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
         return const Color(0xFFF59E0B); // Warm Amber Gold
       case DeckKeyType.workspace:
         return const Color(0xFF10B981); // Emerald Mint
+      case DeckKeyType.systemAction:
+        return const Color(0xFF334155); // Slate
     }
   }
 
@@ -412,6 +556,16 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
         return Icons.workspaces_filled;
       case 'settings':
         return Icons.settings_rounded;
+      case 'volume_up':
+        return Icons.volume_up_rounded;
+      case 'volume_down':
+        return Icons.volume_down_rounded;
+      case 'volume_off':
+        return Icons.volume_off_rounded;
+      case 'brightness_high':
+        return Icons.brightness_high_rounded;
+      case 'brightness_low':
+        return Icons.brightness_low_rounded;
       default:
         return Icons.rocket_launch_rounded;
     }
@@ -617,11 +771,6 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
 
   @override
   Widget build(BuildContext context) {
-    final displayKeys = _keys.take(8).toList();
-    // Only show add button if in edit mode and keys < 8
-    final showAddButton = _isEditMode && displayKeys.length < 8;
-    final itemCount = displayKeys.length + (showAddButton ? 1 : 0);
-
     final screenWidth = MediaQuery.of(context).size.width;
     final screenHeight = MediaQuery.of(context).size.height;
     _viewportSize = Size(screenWidth, screenHeight);
@@ -672,33 +821,45 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Expanded(
-                          child: PageView(
-                            controller: _pageController,
-                            physics: _pagePhysics,
-                            onPageChanged: (page) {
-                              if (_swipeDetector.isMultiTouchActive) {
-                                _pageController.jumpToPage(_currentPage);
-                                return;
-                              }
-                              setState(() {
-                                _currentPage = page;
-                              });
-                            },
-                            children: [
-                              _buildShortcutsGrid(displayKeys, showAddButton, itemCount, aspectRatio),
-                              _buildSystemControlsGrid(aspectRatio),
-                              _buildEmptyGrid(aspectRatio),
-                            ],
-                          ),
+                          child: _screens.isEmpty
+                              ? _buildEmptyGrid(aspectRatio)
+                              : PageView.builder(
+                                  controller: _pageController,
+                                  physics: _pagePhysics,
+                                  itemCount: _screens.length,
+                                  onPageChanged: (page) {
+                                    if (_swipeDetector.isMultiTouchActive) {
+                                      _pageController.jumpToPage(_currentPage);
+                                      return;
+                                    }
+                                    setState(() {
+                                      _currentPage = page;
+                                    });
+                                    if (page >= 0 && page < _screens.length) {
+                                      _showFeedback(
+                                        _screens[page].name,
+                                        _screens[page].type == 'system'
+                                            ? Icons.tune_rounded
+                                            : Icons.grid_view_rounded,
+                                      );
+                                    }
+                                  },
+                                  itemBuilder: (context, index) {
+                                    return _buildDynamicScreenGrid(
+                                      _screens[index],
+                                      aspectRatio,
+                                    );
+                                  },
+                                ),
                         ),
-                        // Page indicators matching dynamic index
+                        // Dynamic page indicators matching screens count
                         const SizedBox(height: 8),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.center,
-                          children: List.generate(3, (index) {
+                          children: List.generate(_screens.length, (index) {
                             return Container(
                               margin: const EdgeInsets.symmetric(horizontal: 3),
-                              width: 6,
+                              width: _currentPage == index ? 16 : 6,
                               height: 6,
                               decoration: BoxDecoration(
                                 color: _currentPage == index
@@ -760,27 +921,6 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
                       child: const Icon(
                         Icons.refresh_rounded,
                         color: Colors.white70,
-                        size: 20,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  GestureDetector(
-                    onTap: () {
-                      if (_swipeDetector.shouldSuppressSingleFinger) return;
-                      setState(() {
-                        _isEditMode = !_isEditMode;
-                      });
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withOpacity(0.4),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        _isEditMode ? Icons.check_circle_rounded : Icons.edit_rounded,
-                        color: _isEditMode ? Colors.greenAccent : Colors.white70,
                         size: 20,
                       ),
                     ),
@@ -847,7 +987,7 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
     );
   }
 
-  Widget _buildShortcutsGrid(List<DeckKey> displayKeys, bool showAddButton, int itemCount, double aspectRatio) {
+  Widget _buildDynamicScreenGrid(DeckScreen screen, double aspectRatio) {
     return GridView.builder(
       physics: const NeverScrollableScrollPhysics(),
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
@@ -856,12 +996,29 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
         mainAxisSpacing: 16,
         childAspectRatio: aspectRatio,
       ),
-      itemCount: itemCount,
+      itemCount: 8,
       itemBuilder: (context, index) {
-        if (showAddButton && index == displayKeys.length) {
-          return _buildAddKeyButton();
+        final key = index < screen.slots.length ? screen.slots[index] : null;
+        if (key == null) {
+          return GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onLongPress: () => _showEmptySlotActions(screen, index),
+            child: _buildEmptyKeycap(),
+          );
         }
-        return _buildStreamKey(displayKeys[index]);
+        if (key.type == DeckKeyType.systemAction) {
+          return _buildSystemKeycap(
+            name: key.name,
+            icon: _getIconData(key.iconName),
+            color: const Color(0xFF6366F1),
+            event: key.payload.isNotEmpty ? key.payload : key.id,
+            onLongPress: () => _showKeyQuickActions(screen, index, key),
+          );
+        }
+        return _buildStreamKey(
+          key,
+          onLongPress: () => _showKeyQuickActions(screen, index, key),
+        );
       },
     );
   }
@@ -930,6 +1087,7 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
     required IconData icon,
     required Color color,
     required String event,
+    VoidCallback? onLongPress,
   }) {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -939,6 +1097,7 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
         _socketService.emit(event, null);
         _showFeedback(name, icon);
       },
+      onLongPress: onLongPress,
       child: Container(
         padding: const EdgeInsets.all(6.0),
         decoration: BoxDecoration(
@@ -1050,7 +1209,7 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
     );
   }
 
-  Widget _buildStreamKey(DeckKey key) {
+  Widget _buildStreamKey(DeckKey key, {VoidCallback? onLongPress}) {
     return Stack(
       fit: StackFit.expand,
       clipBehavior: Clip.none,
@@ -1059,12 +1218,9 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
           behavior: HitTestBehavior.opaque,
           onTap: () {
             if (_swipeDetector.shouldSuppressSingleFinger) return;
-            if (_isEditMode) {
-              _deleteKey(key);
-            } else {
-              _executeKey(key);
-            }
+            _executeKey(key);
           },
+          onLongPress: onLongPress,
           child: Container(
             padding: const EdgeInsets.all(6.0), // Spacing/margin around the inner card for bezel effect
             decoration: BoxDecoration(
@@ -1098,38 +1254,6 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
             ),
           ),
         ),
-        
-        // Delete overlay in Edit Mode
-        if (_isEditMode)
-          Positioned(
-            top: -4,
-            right: -4,
-            child: GestureDetector(
-              onTap: () {
-                if (_swipeDetector.shouldSuppressSingleFinger) return;
-                _deleteKey(key);
-              },
-              child: Container(
-                padding: const EdgeInsets.all(4),
-                decoration: const BoxDecoration(
-                  color: Colors.redAccent,
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black38,
-                      blurRadius: 4,
-                      offset: Offset(0, 2),
-                    ),
-                  ],
-                ),
-                child: const Icon(
-                  Icons.close_rounded,
-                  size: 10,
-                  color: Colors.white,
-                ),
-              ),
-            ),
-          ),
       ],
     );
   }
@@ -1193,19 +1317,29 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
     );
   }
 
-  void _showAddActionSheet(BuildContext context) {
+  void _showAddActionSheet(BuildContext context, {String? targetScreenId, int? targetSlotIndex}) {
     _swipeDetector.reset();
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => const UnifiedActionCreatorSheet(),
+      builder: (context) => UnifiedActionCreatorSheet(
+        targetScreenId: targetScreenId,
+        targetSlotIndex: targetSlotIndex,
+      ),
     ).then((_) => _loadAllKeys());
   }
 }
 
 class UnifiedActionCreatorSheet extends StatefulWidget {
-  const UnifiedActionCreatorSheet({super.key});
+  final String? targetScreenId;
+  final int? targetSlotIndex;
+
+  const UnifiedActionCreatorSheet({
+    super.key,
+    this.targetScreenId,
+    this.targetSlotIndex,
+  });
 
   @override
   State<UnifiedActionCreatorSheet> createState() => _UnifiedActionCreatorSheetState();
@@ -1277,6 +1411,8 @@ class _UnifiedActionCreatorSheetState extends State<UnifiedActionCreatorSheet> w
       'executablePath': _appPathController.text.trim(),
       'icon': _selectedAppIcon,
       'category': _appCategoryController.text.trim(),
+      if (widget.targetScreenId != null) 'targetScreenId': widget.targetScreenId,
+      if (widget.targetSlotIndex != null) 'targetSlotIndex': widget.targetSlotIndex,
     }, ack: (res) {
       if (res is Map && res['success'] == true) {
         Navigator.pop(context);
@@ -1301,6 +1437,8 @@ class _UnifiedActionCreatorSheetState extends State<UnifiedActionCreatorSheet> w
       'name': _webNameController.text.trim(),
       'url': url,
       'icon': _selectedWebIcon,
+      if (widget.targetScreenId != null) 'targetScreenId': widget.targetScreenId,
+      if (widget.targetSlotIndex != null) 'targetSlotIndex': widget.targetSlotIndex,
     }, ack: (res) {
       if (res is Map && res['success'] == true) {
         Navigator.pop(context);
@@ -1337,6 +1475,8 @@ class _UnifiedActionCreatorSheetState extends State<UnifiedActionCreatorSheet> w
       'description': _wsDescController.text.trim(),
       'icon': _selectedWsIcon,
       'actions': actionsPayload,
+      if (widget.targetScreenId != null) 'targetScreenId': widget.targetScreenId,
+      if (widget.targetSlotIndex != null) 'targetSlotIndex': widget.targetSlotIndex,
     }, ack: (res) {
       if (res is Map && res['success'] == true) {
         Navigator.pop(context);

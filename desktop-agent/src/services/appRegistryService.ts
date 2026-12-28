@@ -31,17 +31,50 @@ export class AppRegistryService {
     return exePath;
   }
 
-  public static extractExeIcon(exePath: string): string | null {
+  private static readonly ICON_SIZE = 64;
+
+  private static getFileMtimeMs(filePath: string): number {
     try {
-      const resolved = this.resolveExePath(exePath);
-      if (!fs.existsSync(resolved)) {
-        return null;
+      return Math.floor(fs.statSync(filePath).mtimeMs);
+    } catch {
+      return 0;
+    }
+  }
+
+  private static getCachedIcon(exePath: string): string | null | undefined {
+    try {
+      const key = exePath.toLowerCase();
+      const row = db
+        .prepare('SELECT mtime_ms, icon_data FROM icon_cache WHERE exe_path = ?')
+        .get(key) as { mtime_ms: number; icon_data: string } | undefined;
+      if (!row) return undefined;
+      const currentMtime = this.getFileMtimeMs(exePath);
+      if (currentMtime > 0 && row.mtime_ms !== currentMtime) {
+        return undefined;
       }
-      
-      const escapedPath = resolved.replace(/'/g, "''");
-      const psCommand = `
-        Add-Type -AssemblyName System.Drawing
-        $code = @"
+      return row.icon_data ? row.icon_data : null;
+    } catch {
+      return undefined;
+    }
+  }
+
+  private static setCachedIcon(exePath: string, iconData: string | null): void {
+    try {
+      const key = exePath.toLowerCase();
+      const mtime = this.getFileMtimeMs(exePath);
+      db.prepare(
+        `INSERT INTO icon_cache (exe_path, mtime_ms, icon_data)
+         VALUES (?, ?, ?)
+         ON CONFLICT(exe_path) DO UPDATE SET
+           mtime_ms = excluded.mtime_ms,
+           icon_data = excluded.icon_data`
+      ).run(key, mtime, iconData || '');
+    } catch {
+      // Non-fatal cache write failure
+    }
+  }
+
+  private static readonly ICON_EXTRACTOR_CS = `
         using System;
         using System.Runtime.InteropServices;
         using System.Drawing;
@@ -84,31 +117,201 @@ export class AppRegistryService {
                 return null;
             }
         }
+  `;
+
+  public static extractExeIcon(exePath: string): string | null {
+    try {
+      const resolved = this.resolveExePath(exePath);
+      if (!fs.existsSync(resolved)) {
+        return null;
+      }
+
+      const cached = this.getCachedIcon(resolved);
+      if (cached !== undefined) {
+        return cached;
+      }
+
+      const escapedPath = resolved.replace(/'/g, "''");
+      const psCommand = `
+        Add-Type -AssemblyName System.Drawing
+        $code = @"
+${this.ICON_EXTRACTOR_CS}
 "@
         Add-Type -TypeDefinition $code -ReferencedAssemblies "System.Drawing" -ErrorAction SilentlyContinue
-        [IconExtractor]::GetIconBase64('${escapedPath}', 128)
+        [IconExtractor]::GetIconBase64('${escapedPath}', ${this.ICON_SIZE})
       `;
 
       const buffer = Buffer.from(psCommand, 'utf16le');
       const base64Encoded = buffer.toString('base64');
-      
-      let base64 = execSync(`powershell -NoProfile -NonInteractive -EncodedCommand ${base64Encoded}`, { 
-        encoding: 'utf8', 
-        maxBuffer: 1024 * 1024 * 10 
+
+      let base64 = execSync(`powershell -NoProfile -NonInteractive -EncodedCommand ${base64Encoded}`, {
+        encoding: 'utf8',
+        maxBuffer: 1024 * 1024 * 4
       }).trim();
-      
+
       if (base64.includes('#< CLIXML')) {
         const parts = base64.split('</Objs>');
         base64 = parts[parts.length - 1].trim();
       }
-      
+
       if (base64 && base64.startsWith('iVBORw0KGgo')) {
-        return `data:image/png;base64,${base64}`;
+        const dataUrl = `data:image/png;base64,${base64}`;
+        this.setCachedIcon(resolved, dataUrl);
+        return dataUrl;
       }
+      this.setCachedIcon(resolved, null);
     } catch (err) {
       logger.error(`Failed to extract icon for ${exePath}:`, err);
     }
     return null;
+  }
+
+  public static async extractExeIconAsync(exePath: string): Promise<string | null> {
+    const map = await this.extractExeIconsBatch([exePath]);
+    return map[exePath.toLowerCase()] || null;
+  }
+
+  /**
+   * Async batched icon extractor with persistent SQLite cache.
+   * Compiles IconExtractor at most once per batch and spawns a short-lived
+   * PowerShell process that exits immediately to free memory.
+   */
+  public static async extractExeIconsBatch(exePaths: string[]): Promise<Record<string, string | null>> {
+    const result: Record<string, string | null> = {};
+    const toExtract: Array<{ inputKey: string; resolved: string }> = [];
+    const seenResolved = new Set<string>();
+
+    for (const rawPath of exePaths) {
+      if (!rawPath) continue;
+      const inputKey = rawPath.toLowerCase();
+      if (inputKey in result) continue;
+
+      const resolved = this.resolveExePath(rawPath);
+      if (!fs.existsSync(resolved)) {
+        result[inputKey] = null;
+        continue;
+      }
+
+      const cached = this.getCachedIcon(resolved);
+      if (cached !== undefined) {
+        result[inputKey] = cached;
+        continue;
+      }
+
+      const resolvedKey = resolved.toLowerCase();
+      if (!seenResolved.has(resolvedKey)) {
+        seenResolved.add(resolvedKey);
+        toExtract.push({ inputKey, resolved });
+      }
+    }
+
+    if (toExtract.length === 0) {
+      return result;
+    }
+
+    const psScript = `
+      $ErrorActionPreference = 'SilentlyContinue'
+      [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+      Add-Type -AssemblyName System.Drawing
+      $code = @"
+${this.ICON_EXTRACTOR_CS}
+"@
+      Add-Type -TypeDefinition $code -ReferencedAssemblies "System.Drawing" -ErrorAction SilentlyContinue
+      $raw = [Console]::In.ReadToEnd()
+      $paths = $raw | ConvertFrom-Json
+      $out = @{}
+      foreach ($p in $paths) {
+        if ($p -and (Test-Path -LiteralPath $p)) {
+          $b64 = [IconExtractor]::GetIconBase64($p, ${this.ICON_SIZE})
+          if ($b64 -and $b64.StartsWith('iVBORw0KGgo')) {
+            $out[$p] = $b64
+          } else {
+            $out[$p] = ''
+          }
+        } else {
+          $out[$p] = ''
+        }
+      }
+      $out | ConvertTo-Json -Compress
+    `;
+
+    const encodedScript = Buffer.from(psScript, 'utf16le').toString('base64');
+
+    await new Promise<void>((resolvePromise) => {
+      const child = spawn(
+        'powershell',
+        ['-NoProfile', '-NonInteractive', '-EncodedCommand', encodedScript],
+        { stdio: ['pipe', 'pipe', 'ignore'] }
+      );
+
+      let stdout = '';
+      child.stdout.setEncoding('utf8');
+      child.stdout.on('data', (chunk) => {
+        stdout += chunk;
+      });
+
+      const timer = setTimeout(() => {
+        try {
+          child.kill();
+        } catch {
+          // ignore
+        }
+      }, 20000);
+
+      child.on('error', () => {
+        clearTimeout(timer);
+        resolvePromise();
+      });
+
+      child.on('close', () => {
+        clearTimeout(timer);
+        let text = stdout.trim();
+        if (text.includes('#< CLIXML')) {
+          const parts = text.split('</Objs>');
+          text = parts[parts.length - 1].trim();
+        }
+
+        let parsed: Record<string, string> = {};
+        if (text) {
+          try {
+            parsed = JSON.parse(text);
+          } catch {
+            parsed = {};
+          }
+        }
+
+        for (const item of toExtract) {
+          const b64 = parsed[item.resolved];
+          const dataUrl = b64 && b64.startsWith('iVBORw0KGgo')
+            ? `data:image/png;base64,${b64}`
+            : null;
+          this.setCachedIcon(item.resolved, dataUrl);
+          result[item.inputKey] = dataUrl;
+        }
+        resolvePromise();
+      });
+
+      try {
+        child.stdin.write(JSON.stringify(toExtract.map((item) => item.resolved)), 'utf8');
+        child.stdin.end();
+      } catch {
+        clearTimeout(timer);
+        resolvePromise();
+      }
+    });
+
+    // Ensure every input path has a key even if another alias resolved to the same file
+    for (const rawPath of exePaths) {
+      if (!rawPath) continue;
+      const inputKey = rawPath.toLowerCase();
+      if (!(inputKey in result)) {
+        const resolved = this.resolveExePath(rawPath);
+        const cached = this.getCachedIcon(resolved);
+        result[inputKey] = cached !== undefined ? cached : null;
+      }
+    }
+
+    return result;
   }
 
   public static getAllApps(): AppLauncher[] {

@@ -4,6 +4,7 @@ import { logger } from '../logger/winston';
 import { AppRegistryService } from '../../services/appRegistryService';
 import { WebsiteRegistryService } from '../../services/websiteRegistryService';
 import { WorkspaceService } from '../../services/workspaceService';
+import { DeckScreenService } from '../../services/deckScreenService';
 import crypto from 'crypto';
 
 export function runMigrations(): void {
@@ -95,6 +96,7 @@ export function runMigrations(): void {
     AppRegistryService.seedDefaults();
     WebsiteRegistryService.seedDefaults();
     WorkspaceService.seedDefaults();
+    DeckScreenService.seedDefaults();
 
     logger.info('🎉 Database migration and seeding completed.');
   } catch (error) {

@@ -18,6 +18,17 @@ document.addEventListener('DOMContentLoaded', () => {
   // --- State ---
   let socket = null;
   let allApps = [];
+  let allWebsites = [];
+  let allWorkspaces = [];
+  let deckScreens = [];
+  let deckSystemActions = [];
+  let activeDeckScreenId = null;
+  let selectedSlotIndex = null;
+  let activePaletteType = 'app';
+  let draggedSlot = null;
+  let draggedPaletteItem = null;
+  let draggedScreenId = null;
+  let deckPaletteSearchQuery = '';
   let allDevices = [];
   let logHistory = [];
   let activeCategory = 'Developer';
@@ -69,6 +80,36 @@ document.addEventListener('DOMContentLoaded', () => {
   const scanAppsBtn = document.getElementById('scan-apps-btn');
   const appsFullGrid = document.getElementById('apps-full-grid');
   const appsEmptyState = document.getElementById('apps-empty-state');
+
+  // --- DOM Elements: Deck Builder Studio (PhoneDeck-style) ---
+  const pdPagesList = document.getElementById('pd-pages-list');
+  const pdDeviceName = document.getElementById('pd-device-name');
+  const pdDeviceSub = document.getElementById('pd-device-sub');
+  const pdStatusDot = document.getElementById('pd-status-dot');
+  const pdStatusText = document.getElementById('pd-status-text');
+  const pdMirrorDot = document.getElementById('pd-mirror-dot');
+  const pdMirrorText = document.getElementById('pd-mirror-text');
+  const pdPhoneDots = document.getElementById('pd-phone-dots');
+  const pdPaletteSearch = document.getElementById('pd-palette-search');
+  const pdPaletteCount = document.getElementById('pd-palette-count');
+  const pdAddExeBtn = document.getElementById('pd-add-exe-btn');
+  const pdFilePicker = document.getElementById('pd-file-picker');
+  const pdScanAppsBtn = document.getElementById('pd-scan-apps-btn');
+  const pdAppsModalBackdrop = document.getElementById('pd-apps-modal-backdrop');
+  const pdAppsModalClose = document.getElementById('pd-apps-modal-close');
+  const pdAppsModalSearch = document.getElementById('pd-apps-modal-search');
+  const pdAppsModalList = document.getElementById('pd-apps-modal-list');
+  let discoveredRunningApps = [];
+  let discoveredInstalledApps = [];
+  let hasScannedSystemApps = false;
+  let isScanningSystemApps = false;
+  const deckActiveName = document.getElementById('deck-active-name');
+  const deckAddScreenBtn = document.getElementById('deck-add-screen-btn');
+  const deckRenameScreenBtn = document.getElementById('deck-rename-screen-btn');
+  const deckDeleteScreenBtn = document.getElementById('deck-delete-screen-btn');
+  const deckGrid4x2 = document.getElementById('deck-grid-4x2');
+  const deckPaletteTabs = document.querySelectorAll('#deck-palette-tabs .pd-dock-tab');
+  const deckPaletteGrid = document.getElementById('deck-palette-grid');
 
   // --- DOM Elements: Terminal Page ---
   const terminalScreenFull = document.getElementById('terminal-screen-full');
@@ -122,6 +163,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (pageId === 'page-apps') {
       renderAppsGrid();
+    } else if (pageId === 'page-deck') {
+      fetchDeckState();
     } else if (pageId === 'page-clipboard') {
       fetchClipboardState();
     }
@@ -1036,6 +1079,7 @@ document.addEventListener('DOMContentLoaded', () => {
       fetchSystemInfo();
       fetchQRCode();
       fetchApps();
+      fetchDeckState();
       fetchDevices();
       fetchClipboardState();
     });
@@ -1050,6 +1094,30 @@ document.addEventListener('DOMContentLoaded', () => {
         allApps = data.apps;
         updateCategoryCounts();
         renderAppsGrid();
+        renderDeckPalette();
+      }
+    });
+
+    socket.on('launcher:websites:updated', (data) => {
+      if (data && Array.isArray(data.websites)) {
+        allWebsites = data.websites;
+        renderDeckPalette();
+      }
+    });
+
+    socket.on('workspace:list:updated', (data) => {
+      if (data && Array.isArray(data.workspaces)) {
+        allWorkspaces = data.workspaces;
+        renderDeckPalette();
+      }
+    });
+
+    socket.on('deck:screens:updated', (data) => {
+      if (data && Array.isArray(data.screens)) {
+        deckScreens = data.screens;
+        if (Array.isArray(data.systemActions)) deckSystemActions = data.systemActions;
+        ensureActiveDeckScreen();
+        renderDeckBuilder();
       }
     });
 
@@ -1222,11 +1290,1004 @@ document.addEventListener('DOMContentLoaded', () => {
         settingsDevicesSummary.textContent = `${totalTrusted} Authorized Device${totalTrusted === 1 ? '' : 's'}${activeCount > 0 ? ` (${activeCount} Online)` : ''}`;
       }
     }
+    if (typeof updateDeckDeviceCard === 'function') {
+      updateDeckDeviceCard();
+    }
   }
 
   function escapeHtml(str) {
     if (!str) return '';
     return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  // ========================================================================
+  // Deck Builder (Multi-Screen Virtual Stream Deck)
+  // ========================================================================
+  function fetchDeckState() {
+    if (!socket) return;
+    socket.emit('deck:screens:get', (res) => {
+      if (res && res.success && Array.isArray(res.screens)) {
+        deckScreens = res.screens;
+        if (Array.isArray(res.systemActions)) deckSystemActions = res.systemActions;
+        ensureActiveDeckScreen();
+        renderDeckBuilder();
+      }
+    });
+    socket.emit('launcher:websites', (res) => {
+      if (res && res.success && Array.isArray(res.websites)) {
+        allWebsites = res.websites;
+        renderDeckPalette();
+      }
+    });
+    socket.emit('workspace:list', (res) => {
+      if (res && res.success && Array.isArray(res.workspaces)) {
+        allWorkspaces = res.workspaces;
+        renderDeckPalette();
+      }
+    });
+    if (!hasScannedSystemApps && !isScanningSystemApps) {
+      scanSystemAppsForDock(false);
+    }
+  }
+
+  function scanSystemAppsForDock(showFeedback = false) {
+    if (!socket || isScanningSystemApps) return;
+    isScanningSystemApps = true;
+    if (showFeedback) showToast('Scanning running & installed PC apps...', 'info');
+    socket.emit('launcher:scan-system-apps', (res) => {
+      isScanningSystemApps = false;
+      hasScannedSystemApps = true;
+      if (res && res.success) {
+        discoveredRunningApps = Array.isArray(res.running) ? res.running : [];
+        discoveredInstalledApps = Array.isArray(res.installed) ? res.installed : [];
+        renderDeckPalette();
+        if (pdAppsModalBackdrop && pdAppsModalBackdrop.style.display === 'flex') {
+          renderDiscoveredAppsModal(pdAppsModalSearch ? pdAppsModalSearch.value : '');
+        }
+        if (showFeedback) {
+          const total = discoveredRunningApps.length + discoveredInstalledApps.length;
+          showToast(`Loaded ${total} PC apps`, 'success');
+        }
+      }
+    });
+  }
+
+  function ensureActiveDeckScreen() {
+    if (!deckScreens.length) {
+      activeDeckScreenId = null;
+      return;
+    }
+    if (!activeDeckScreenId || !deckScreens.some((s) => s.id === activeDeckScreenId)) {
+      activeDeckScreenId = deckScreens[0].id;
+      selectedSlotIndex = null;
+    }
+  }
+
+  function getDeckGlyph(iconName, itemType) {
+    const key = String(iconName || '').toLowerCase();
+    if (key.includes('volume_up')) {
+      return '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 10v4c0 .55.45 1 1 1h3l3.29 3.29c.63.63 1.71.18 1.71-.71V6.41c0-.89-1.08-1.34-1.71-.71L7 9H4c-.55 0-1 .45-1 1zm13.5 2c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 4.45v.2c0 .38.25.71.6.85C17.18 6.53 19 9.06 19 12s-1.82 5.47-4.4 6.5c-.36.14-.6.47-.6.85v.2c0 .63.63 1.07 1.21.85C18.6 19.11 21 15.84 21 12s-2.4-7.11-5.79-8.4c-.58-.23-1.21.22-1.21.85z"/></svg>';
+    }
+    if (key.includes('volume_down')) {
+      return '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 10v4c0 .55.45 1 1 1h3l3.29 3.29c.63.63 1.71.18 1.71-.71V6.41c0-.89-1.08-1.34-1.71-.71L9 9H6c-.55 0-1 .45-1 1zm13.5 2c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/></svg>';
+    }
+    if (key.includes('volume_off') || key.includes('mute')) {
+      return '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3.63 3.63a.996.996 0 0 0 0 1.41L7.29 8.7 7 9H4c-.55 0-1 .45-1 1v4c0 .55.45 1 1 1h3l3.29 3.29c.63.63 1.71.18 1.71-.71v-4.17l4.18 4.18c-.49.37-1.02.68-1.6.91-.36.15-.58.53-.58.92 0 .72.73 1.18 1.39.91.8-.33 1.55-.77 2.22-1.31l1.34 1.34a.996.996 0 1 0 1.41-1.41L5.05 3.63c-.39-.39-1.02-.39-1.42 0zM19 12c0 .82-.15 1.61-.41 2.34l1.53 1.53c.56-1.17.88-2.48.88-3.87 0-3.83-2.4-7.11-5.78-8.4-.59-.23-1.22.23-1.22.86v.19c0 .38.25.71.61.85C17.18 6.54 19 9.06 19 12zm-8.71-6.29l-.17.17L12 7.76V6.41c0-.89-1.08-1.33-1.71-.7zM16.5 12c0-1.77-1.02-3.29-2.5-4.03v1.79l2.48 2.48c.01-.08.02-.16.02-.24z"/></svg>';
+    }
+    if (key.includes('brightness_high')) {
+      return '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20 8.69V6c0-1.1-.9-2-2-2h-2.69l-1.9-1.9c-.78-.78-2.05-.78-2.83 0L8.69 4H6c-1.1 0-2 .9-2 2v2.69l-1.9 1.9c-.78.78-.78 2.05 0 2.83l1.9 1.9V18c0 1.1.9 2 2 2h2.69l1.9 1.9c.78.78 2.05.78 2.83 0l1.9-1.9H18c1.1 0 2-.9 2-2v-2.69l1.9-1.9c.78-.78.78-2.05 0-2.83L20 8.69zM12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6 6 2.69 6 6-2.69 6-6 6zm0-10c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4z"/></svg>';
+    }
+    if (key.includes('brightness_low')) {
+      return '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20 8.69V6c0-1.1-.9-2-2-2h-2.69l-1.9-1.9c-.78-.78-2.05-.78-2.83 0L8.69 4H6c-1.1 0-2 .9-2 2v2.69l-1.9 1.9c-.78.78-.78 2.05 0 2.83l1.9 1.9V18c0 1.1.9 2 2 2h2.69l1.9 1.9c.78.78 2.05.78 2.83 0l1.9-1.9H18c1.1 0 2-.9 2-2v-2.69l1.9-1.9c.78-.78.78-2.05 0-2.83L20 8.69zM12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6 6 2.69 6 6-2.69 6-6 6z"/></svg>';
+    }
+    if (itemType === 'website' || key.includes('globe') || key.includes('chrome')) {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>';
+    }
+    if (itemType === 'workspace' || key.includes('flow')) {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>';
+    }
+    if (key.includes('code') || key.includes('terminal')) {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>';
+    }
+    if (key.includes('music') || key.includes('spotify')) {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>';
+    }
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M9 12h6M12 9v6"/></svg>';
+  }
+
+  // Lightweight cached batched lazy icon extractor for discovered Windows apps
+  const discoveredIconCache = new Map();
+  const iconExtractQueue = [];
+  const iconQueuedSet = new Set();
+  let iconBatchInFlight = false;
+  let iconBatchTimer = null;
+
+  function scheduleIconBatch() {
+    if (iconBatchInFlight || iconBatchTimer || iconExtractQueue.length === 0) return;
+    iconBatchTimer = setTimeout(() => {
+      iconBatchTimer = null;
+      pumpIconQueue();
+    }, 60);
+  }
+
+  function pumpIconQueue() {
+    if (!socket || iconBatchInFlight || iconExtractQueue.length === 0) return;
+
+    const batch = [];
+    while (batch.length < 16 && iconExtractQueue.length > 0) {
+      const exePath = iconExtractQueue.shift();
+      if (!exePath || discoveredIconCache.has(exePath.toLowerCase())) continue;
+      batch.push(exePath);
+    }
+
+    if (batch.length === 0) {
+      scheduleIconBatch();
+      return;
+    }
+
+    iconBatchInFlight = true;
+    socket.emit('launcher:extract-discovered-icons', { paths: batch }, (res) => {
+      iconBatchInFlight = false;
+      const icons = (res && res.success && res.icons) ? res.icons : {};
+      for (const exePath of batch) {
+        const key = exePath.toLowerCase();
+        const iconData = icons[key] || '';
+        discoveredIconCache.set(key, iconData);
+        if (iconData) {
+          document.querySelectorAll(`.pd-dock-tile-box[data-exe-path="${CSS.escape(key)}"]`).forEach((box) => {
+            box.innerHTML = `<img src="${iconData}" alt="" />`;
+          });
+        }
+      }
+      if (iconExtractQueue.length > 0) {
+        pumpIconQueue();
+      }
+    });
+  }
+
+  function queueIconExtraction(exePath) {
+    if (!exePath) return;
+    const key = exePath.toLowerCase();
+    if (discoveredIconCache.has(key) || iconQueuedSet.has(key)) return;
+    iconQueuedSet.add(key);
+    iconExtractQueue.push(exePath);
+    scheduleIconBatch();
+  }
+
+  function updateDeckDeviceCard() {
+    const onlineDevice = Array.isArray(allDevices)
+      ? allDevices.find((d) => d.isOnline === true || d.status === 'connected' || d.authenticated === true)
+      : null;
+
+    if (onlineDevice) {
+      if (pdDeviceName) pdDeviceName.textContent = onlineDevice.name || 'Mobile Device';
+      if (pdStatusDot) pdStatusDot.classList.remove('off');
+      if (pdStatusText) pdStatusText.textContent = 'Connected';
+      if (pdDeviceSub) pdDeviceSub.textContent = 'DevDeck Mobile · LAN :8081';
+      if (pdMirrorDot) pdMirrorDot.classList.remove('off');
+      if (pdMirrorText) pdMirrorText.textContent = `Mirroring ${onlineDevice.name || 'Mobile Device'} · landscape`;
+    } else {
+      const firstPaired = Array.isArray(allDevices) && allDevices.length > 0 ? allDevices[0] : null;
+      if (pdDeviceName) pdDeviceName.textContent = firstPaired ? firstPaired.name : 'No Device Paired';
+      if (pdStatusDot) pdStatusDot.classList.add('off');
+      if (pdStatusText) pdStatusText.textContent = 'Offline';
+      if (pdDeviceSub) pdDeviceSub.textContent = firstPaired ? 'Waiting to reconnect...' : 'Scan QR in Pairing tab';
+      if (pdMirrorDot) pdMirrorDot.classList.add('off');
+      if (pdMirrorText) pdMirrorText.textContent = 'Waiting for mobile device · landscape';
+    }
+  }
+
+  function renderSidebarScreens() {
+    if (!pdPagesList) return;
+    pdPagesList.innerHTML = '';
+
+    deckScreens.forEach((sc, idx) => {
+      const card = document.createElement('div');
+      card.className = 'pd-page-card' + (sc.id === activeDeckScreenId ? ' active' : '');
+      card.draggable = true;
+      card.dataset.screenId = sc.id;
+      const count = (sc.slots || []).filter(Boolean).length;
+
+      let miniCellsHtml = '';
+      for (let i = 0; i < 8; i++) {
+        const slot = sc.slots ? sc.slots[i] : null;
+        if (slot) {
+          const inner = slot.icon && String(slot.icon).startsWith('data:image/')
+            ? `<img src="${slot.icon}" alt="" />`
+            : `<span>${getDeckGlyph(slot.icon, slot.itemType)}</span>`;
+          miniCellsHtml += `<div class="pd-mini-cell filled">${inner}</div>`;
+        } else {
+          miniCellsHtml += `<div class="pd-mini-cell"></div>`;
+        }
+      }
+
+      card.innerHTML = `
+        <div class="pd-mini-grid">${miniCellsHtml}</div>
+        <div class="pd-page-meta">
+          <div class="pd-page-name" title="${escapeHtml(sc.name)}">${escapeHtml(sc.name)}</div>
+          <div class="pd-page-submeta">Page ${idx + 1} · ${count}/8</div>
+        </div>
+        <div class="pd-page-reorder">
+          <button class="pd-move-btn up" title="Move up" ${idx === 0 ? 'disabled' : ''}>↑</button>
+          <button class="pd-move-btn down" title="Move down" ${idx === deckScreens.length - 1 ? 'disabled' : ''}>↓</button>
+        </div>
+      `;
+
+      card.addEventListener('click', (e) => {
+        if (e.target.closest('.pd-move-btn')) return;
+        activeDeckScreenId = sc.id;
+        selectedSlotIndex = null;
+        renderDeckBuilder();
+      });
+
+      card.querySelector('.pd-move-btn.up').addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!socket || idx <= 0) return;
+        const nextScreens = deckScreens.slice();
+        [nextScreens[idx - 1], nextScreens[idx]] = [nextScreens[idx], nextScreens[idx - 1]];
+        deckScreens = nextScreens;
+        renderDeckBuilder();
+        socket.emit('deck:screen:reorder', { orderedIds: deckScreens.map((s) => s.id) });
+      });
+
+      card.querySelector('.pd-move-btn.down').addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!socket || idx >= deckScreens.length - 1) return;
+        const nextScreens = deckScreens.slice();
+        [nextScreens[idx + 1], nextScreens[idx]] = [nextScreens[idx], nextScreens[idx + 1]];
+        deckScreens = nextScreens;
+        renderDeckBuilder();
+        socket.emit('deck:screen:reorder', { orderedIds: deckScreens.map((s) => s.id) });
+      });
+
+      card.addEventListener('dragstart', (e) => {
+        draggedScreenId = sc.id;
+        draggedSlot = null;
+        draggedPaletteItem = null;
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', `screen:${sc.id}`);
+        }
+      });
+
+      card.addEventListener('dragend', () => {
+        draggedScreenId = null;
+        document.querySelectorAll('.drag-over-screen').forEach((el) => el.classList.remove('drag-over-screen'));
+      });
+
+      card.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        if ((draggedScreenId && draggedScreenId !== sc.id) || (draggedSlot && draggedSlot.screenId !== sc.id) || draggedPaletteItem) {
+          card.classList.add('drag-over-screen');
+        }
+      });
+
+      card.addEventListener('dragleave', () => {
+        card.classList.remove('drag-over-screen');
+      });
+
+      card.addEventListener('drop', (e) => {
+        e.preventDefault();
+        card.classList.remove('drag-over-screen');
+        if (!socket) return;
+
+        if (draggedScreenId && draggedScreenId !== sc.id) {
+          const fromIdx = deckScreens.findIndex((s) => s.id === draggedScreenId);
+          const toIdx = deckScreens.findIndex((s) => s.id === sc.id);
+          if (fromIdx >= 0 && toIdx >= 0) {
+            const nextScreens = deckScreens.slice();
+            const [moved] = nextScreens.splice(fromIdx, 1);
+            nextScreens.splice(toIdx, 0, moved);
+            deckScreens = nextScreens;
+            renderDeckBuilder();
+            socket.emit('deck:screen:reorder', { orderedIds: deckScreens.map((s) => s.id) });
+          }
+          draggedScreenId = null;
+          return;
+        }
+
+        if (draggedSlot && draggedSlot.screenId !== sc.id) {
+          const targetIdx = (sc.slots || []).findIndex((s) => !s);
+          if (targetIdx < 0) {
+            showToast(`"${sc.name}" is full (8/8).`, 'info');
+          } else {
+            socket.emit('deck:slot:swap', {
+              fromScreenId: draggedSlot.screenId,
+              fromSlot: draggedSlot.slotIndex,
+              toScreenId: sc.id,
+              toSlot: targetIdx,
+            }, (res) => {
+              if (res && res.success) showToast(`Moved key to "${sc.name}"`, 'success');
+            });
+          }
+          draggedSlot = null;
+          return;
+        }
+
+        if (draggedPaletteItem) {
+          const targetIdx = (sc.slots || []).findIndex((s) => !s);
+          if (targetIdx < 0) {
+            showToast(`"${sc.name}" is full (8/8).`, 'info');
+          } else if (draggedPaletteItem.isDiscovered && draggedPaletteItem.executablePath) {
+            socket.emit('launcher:register-from-file', {
+              filePath: draggedPaletteItem.executablePath,
+              category: draggedPaletteItem.category || 'Utility',
+              targetScreenId: sc.id,
+              targetSlotIndex: targetIdx,
+            }, (res) => {
+              if (res && res.success && res.app) {
+                showToast(`Added ${res.app.name} to "${sc.name}"`, 'success');
+                fetchApps();
+              }
+            });
+          } else {
+            socket.emit('deck:slot:assign', {
+              screenId: sc.id,
+              slotIndex: targetIdx,
+              itemType: draggedPaletteItem.itemType,
+              itemId: draggedPaletteItem.itemId,
+            }, (res) => {
+              if (res && res.success) showToast(`Added to "${sc.name}"`, 'success');
+            });
+          }
+          draggedPaletteItem = null;
+        }
+      });
+
+      pdPagesList.appendChild(card);
+    });
+  }
+
+  function renderDeckBuilder() {
+    updateDeckDeviceCard();
+    renderSidebarScreens();
+    if (!deckGrid4x2) return;
+
+    const activeIdx = deckScreens.findIndex((s) => s.id === activeDeckScreenId);
+    const activeScreen = activeIdx >= 0 ? deckScreens[activeIdx] : null;
+
+    if (deckActiveName) deckActiveName.textContent = activeScreen ? activeScreen.name : 'No Page';
+    if (deckDeleteScreenBtn) deckDeleteScreenBtn.disabled = deckScreens.length <= 1;
+    if (deckRenameScreenBtn) deckRenameScreenBtn.disabled = !activeScreen;
+
+    if (pdPhoneDots) {
+      pdPhoneDots.innerHTML = '';
+      deckScreens.forEach((sc, idx) => {
+        const dot = document.createElement('span');
+        dot.className = 'pd-phone-dot' + (idx === activeIdx ? ' active' : '');
+        pdPhoneDots.appendChild(dot);
+      });
+    }
+
+    deckGrid4x2.innerHTML = '';
+    if (!activeScreen) {
+      renderDeckPalette();
+      return;
+    }
+
+    for (let i = 0; i < 8; i++) {
+      const slotData = activeScreen.slots ? activeScreen.slots[i] : null;
+      const slotEl = document.createElement('div');
+      slotEl.className = 'pd-key' + (slotData ? ' filled' : '') + (selectedSlotIndex === i ? ' selected' : '');
+      slotEl.dataset.slotIndex = String(i);
+      if (slotData) slotEl.title = `${slotData.name} (${slotData.itemType === 'system_action' ? 'System' : slotData.itemType})`;
+
+      if (slotData) {
+        slotEl.draggable = true;
+        const iconHtml = slotData.icon && String(slotData.icon).startsWith('data:image/')
+          ? `<img class="pd-key-icon" src="${slotData.icon}" alt="${escapeHtml(slotData.name)}" />`
+          : `<div class="pd-key-icon">${getDeckGlyph(slotData.icon, slotData.itemType)}</div>`;
+
+        slotEl.innerHTML = `
+          <button class="pd-key-clear" title="Remove from page">✕</button>
+          ${iconHtml}
+        `;
+
+        slotEl.querySelector('.pd-key-clear').addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (!socket) return;
+          activeScreen.slots[i] = null;
+          renderDeckBuilder();
+          socket.emit('deck:slot:clear', { screenId: activeScreen.id, slotIndex: i });
+        });
+
+        slotEl.addEventListener('dragstart', (e) => {
+          draggedSlot = { screenId: activeScreen.id, slotIndex: i };
+          draggedPaletteItem = null;
+          draggedScreenId = null;
+          if (e.dataTransfer) {
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', `slot:${activeScreen.id}:${i}`);
+          }
+        });
+
+        slotEl.addEventListener('dragend', () => {
+          draggedSlot = null;
+          document.querySelectorAll('.drag-over,.drag-over-screen').forEach((el) => el.classList.remove('drag-over', 'drag-over-screen'));
+        });
+      } else {
+        slotEl.innerHTML = `<span class="pd-key-plus">+</span>`;
+      }
+
+      slotEl.addEventListener('click', () => {
+        selectedSlotIndex = i;
+        renderDeckBuilder();
+      });
+
+      slotEl.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        slotEl.classList.add('drag-over');
+      });
+
+      slotEl.addEventListener('dragleave', () => {
+        slotEl.classList.remove('drag-over');
+      });
+
+      slotEl.addEventListener('drop', (e) => {
+        e.preventDefault();
+        slotEl.classList.remove('drag-over');
+        if (!socket || !activeScreen) return;
+        if (draggedSlot) {
+          const fromScreen = deckScreens.find((s) => s.id === draggedSlot.screenId);
+          if (fromScreen) {
+            const tmp = fromScreen.slots[draggedSlot.slotIndex];
+            fromScreen.slots[draggedSlot.slotIndex] = activeScreen.slots[i];
+            activeScreen.slots[i] = tmp;
+            renderDeckBuilder();
+          }
+          socket.emit('deck:slot:swap', {
+            fromScreenId: draggedSlot.screenId,
+            fromSlot: draggedSlot.slotIndex,
+            toScreenId: activeScreen.id,
+            toSlot: i,
+          });
+          draggedSlot = null;
+        } else if (draggedPaletteItem) {
+          const dropped = draggedPaletteItem;
+          draggedPaletteItem = null;
+          // Instant optimistic UI update on phone bezel
+          activeScreen.slots[i] = {
+            slotIndex: i,
+            itemType: dropped.itemType,
+            itemId: dropped.itemId || 'pending',
+            name: dropped.name || 'App',
+            icon: dropped.icon || null,
+            payload: dropped.executablePath || '',
+          };
+          renderDeckBuilder();
+
+          if (dropped.isDiscovered && dropped.executablePath) {
+            const cachedIcon = discoveredIconCache.get(dropped.executablePath.toLowerCase()) || dropped.icon || null;
+            socket.emit('launcher:register-from-file', {
+              filePath: dropped.executablePath,
+              category: dropped.category || 'Utility',
+              icon: cachedIcon && cachedIcon.startsWith('data:image/') ? cachedIcon : null,
+              targetScreenId: activeScreen.id,
+              targetSlotIndex: i,
+            }, (res) => {
+              if (res && res.success && res.app) {
+                showToast(`Added ${res.app.name} to Slot ${i + 1}`, 'success');
+              }
+            });
+          } else {
+            socket.emit('deck:slot:assign', {
+              screenId: activeScreen.id,
+              slotIndex: i,
+              itemType: dropped.itemType,
+              itemId: dropped.itemId,
+            });
+          }
+        }
+      });
+
+      deckGrid4x2.appendChild(slotEl);
+    }
+
+    renderDeckPalette();
+  }
+
+  const DOCK_HIDDEN_APP_PATTERNS = [
+    'applicationframehost',
+    'textinputhost',
+    'systemsettings',
+    'shellexperiencehost',
+    'startmenuexperiencehost',
+    'searchhost',
+    'searchapp',
+    'runtimebroker',
+    'lockapp',
+    'svchost',
+    'conhost',
+    'sihost',
+    'taskhostw',
+    'dllhost',
+    'dwm.exe',
+    'nvidia overlay',
+    'nvcontainer',
+    'iediag',
+    'iexplore',
+    'javaws',
+    'mplayer2',
+    'msoadfsb',
+    'msoasb',
+    'msoxmled',
+    'sdxhelper',
+    'skypeserver',
+    'tabtip',
+    'wabmig',
+    'wab.exe',
+    '\\windows\\system32\\',
+    '\\windows\\syswow64\\',
+    '\\windows\\systemapps\\',
+  ];
+
+  function isHiddenSystemApp(name, exePath) {
+    const target = `${name || ''} ${exePath || ''}`.toLowerCase();
+    return DOCK_HIDDEN_APP_PATTERNS.some((p) => target.includes(p));
+  }
+
+  function renderDeckPalette() {
+    if (!deckPaletteGrid) return;
+    deckPaletteGrid.innerHTML = '';
+
+    let items = [];
+    if (activePaletteType === 'app') {
+      const seenKeys = new Set();
+      const pushIfValid = (entry) => {
+        if (isHiddenSystemApp(entry.name, entry.executablePath)) return;
+        const nameKey = String(entry.name || '').trim().toLowerCase();
+        const pathKey = String(entry.executablePath || '').trim().toLowerCase();
+        if ((pathKey && seenKeys.has(pathKey)) || (nameKey && seenKeys.has(`n:${nameKey}`))) return;
+        if (pathKey) seenKeys.add(pathKey);
+        if (nameKey) seenKeys.add(`n:${nameKey}`);
+        items.push(entry);
+      };
+      allApps.forEach((a) => {
+        pushIfValid({ itemType: 'app', itemId: a.id, name: a.name, icon: a.icon, isDiscovered: false, executablePath: a.executablePath });
+      });
+      discoveredRunningApps.forEach((r) => {
+        pushIfValid({ itemType: 'app', itemId: '', name: r.name, icon: r.icon, isDiscovered: true, isRunning: true, executablePath: r.executablePath, category: r.category || 'Utility' });
+      });
+      discoveredInstalledApps.forEach((d) => {
+        pushIfValid({ itemType: 'app', itemId: '', name: d.name, icon: d.icon, isDiscovered: true, executablePath: d.executablePath, category: d.category || 'Utility' });
+      });
+    } else if (activePaletteType === 'website') {
+      items = allWebsites.map((w) => ({ itemType: 'website', itemId: w.id, name: w.name, icon: w.icon }));
+    } else if (activePaletteType === 'workspace') {
+      items = allWorkspaces.map((ws) => ({ itemType: 'workspace', itemId: ws.id, name: ws.name, icon: ws.icon }));
+    } else if (activePaletteType === 'system_action') {
+      items = deckSystemActions.map((s) => ({ itemType: 'system_action', itemId: s.id, name: s.name, icon: s.icon }));
+    }
+
+    if (deckPaletteSearchQuery) {
+      items = items.filter((it) => (it.name || '').toLowerCase().includes(deckPaletteSearchQuery));
+    }
+    if (pdPaletteCount) pdPaletteCount.textContent = String(items.length);
+
+    if (items.length === 0) {
+      deckPaletteGrid.innerHTML = `<div class="clipboard-history-empty" style="padding:12px;">No matching actions.</div>`;
+      return;
+    }
+
+    items.forEach((item) => {
+      const el = document.createElement('div');
+      el.className = 'pd-dock-tile';
+      el.draggable = true;
+      el.title = `Click or drag "${item.name}" to a slot`;
+      const pathKey = String(item.executablePath || '').toLowerCase();
+      const cachedIcon = pathKey && discoveredIconCache.get(pathKey);
+      const resolvedIcon = item.icon && String(item.icon).startsWith('data:image/')
+        ? item.icon
+        : (cachedIcon && cachedIcon.startsWith('data:image/') ? cachedIcon : null);
+
+      const iconHtml = resolvedIcon
+        ? `<img src="${resolvedIcon}" alt="${escapeHtml(item.name)}" />`
+        : `<span class="pd-glyph">${getDeckGlyph(item.icon, item.itemType)}</span>`;
+
+      el.innerHTML = `
+        <div class="pd-dock-tile-box" ${pathKey ? `data-exe-path="${escapeHtml(pathKey)}"` : ''}>${iconHtml}</div>
+        <div class="pd-dock-tile-name">${escapeHtml(item.name)}</div>
+      `;
+
+      if (item.itemType === 'app' && !resolvedIcon && item.executablePath) {
+        queueIconExtraction(item.executablePath);
+      }
+
+      el.addEventListener('dragstart', (e) => {
+        draggedPaletteItem = {
+          itemType: item.itemType,
+          itemId: item.itemId,
+          name: item.name,
+          icon: resolvedIcon || item.icon || null,
+          isDiscovered: Boolean(item.isDiscovered),
+          executablePath: item.executablePath || '',
+          category: item.category || 'Utility',
+        };
+        draggedSlot = null;
+        draggedScreenId = null;
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = 'copy';
+          e.dataTransfer.setData('text/plain', `palette:${item.itemType}:${item.itemId || item.name}`);
+        }
+      });
+
+      el.addEventListener('dragend', () => {
+        draggedPaletteItem = null;
+        document.querySelectorAll('.drag-over,.drag-over-screen').forEach((node) => node.classList.remove('drag-over', 'drag-over-screen'));
+      });
+
+      el.addEventListener('click', () => {
+        const activeScreen = deckScreens.find((s) => s.id === activeDeckScreenId);
+        if (!socket || !activeScreen) return;
+        let targetSlot = selectedSlotIndex;
+        if (targetSlot === null) {
+          targetSlot = (activeScreen.slots || []).findIndex((s) => !s);
+        }
+        if (targetSlot < 0 || targetSlot > 7) {
+          showToast('Page is full — click a slot to replace or add a new page.', 'info');
+          return;
+        }
+        // Instant optimistic update on phone bezel
+        activeScreen.slots[targetSlot] = {
+          slotIndex: targetSlot,
+          itemType: item.itemType,
+          itemId: item.itemId || 'pending',
+          name: item.name || 'App',
+          icon: resolvedIcon || item.icon || null,
+          payload: item.executablePath || '',
+        };
+        selectedSlotIndex = null;
+        renderDeckBuilder();
+
+        if (item.isDiscovered && item.executablePath) {
+          socket.emit('launcher:register-from-file', {
+            filePath: item.executablePath,
+            category: item.category || 'Utility',
+            icon: resolvedIcon && resolvedIcon.startsWith('data:image/') ? resolvedIcon : null,
+            targetScreenId: activeScreen.id,
+            targetSlotIndex: targetSlot,
+          }, (res) => {
+            if (res && res.success && res.app) {
+              showToast(`Added ${res.app.name} to Slot ${targetSlot + 1}`, 'success');
+            } else {
+              showToast(res?.error || 'Failed to add app', 'error');
+            }
+          });
+          return;
+        }
+        socket.emit('deck:slot:assign', {
+          screenId: activeScreen.id,
+          slotIndex: targetSlot,
+          itemType: item.itemType,
+          itemId: item.itemId,
+        }, (res) => {
+          if (res && res.success) {
+            showToast(`Added ${item.name} to Slot ${targetSlot + 1}`, 'success');
+          } else {
+            showToast(res?.error || 'Failed to assign key', 'error');
+          }
+        });
+      });
+
+      if (item.itemType === 'app' && !item.isDiscovered && item.itemId) {
+        el.addEventListener('dblclick', () => {
+          if (!socket) return;
+          socket.emit('launcher:launch-app', { id: item.itemId }, (res) => {
+            if (res && res.success) showToast(`Launched ${item.name}`, 'success');
+          });
+        });
+        el.addEventListener('contextmenu', (e) => {
+          e.preventDefault();
+          if (!socket) return;
+          openDeckModal({
+            title: `Remove "${item.name}"?`,
+            desc: 'Permanently remove this app from DevDeck and all screens.',
+            confirmLabel: 'Remove App',
+            showInput: false,
+            onConfirm: () => {
+              socket.emit('launcher:delete-app', { id: item.itemId }, (res) => {
+                if (res && res.success) showToast(`Removed ${item.name}`, 'info');
+              });
+            },
+          });
+        });
+      }
+
+      deckPaletteGrid.appendChild(el);
+    });
+  }
+
+  if (pdPaletteSearch) {
+    pdPaletteSearch.addEventListener('input', (e) => {
+      deckPaletteSearchQuery = String(e.target.value || '').trim().toLowerCase();
+      renderDeckPalette();
+    });
+  }
+
+  deckPaletteTabs.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      deckPaletteTabs.forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      activePaletteType = btn.getAttribute('data-palette') || 'app';
+      renderDeckPalette();
+    });
+  });
+
+  // Direct .exe / .lnk registration from Deck Builder
+  if (pdAddExeBtn && pdFilePicker) {
+    pdAddExeBtn.addEventListener('click', () => pdFilePicker.click());
+    pdFilePicker.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file || !file.path || !socket) return;
+      const payload = { filePath: file.path, category: 'Developer' };
+      if (activeDeckScreenId) payload.targetScreenId = activeDeckScreenId;
+      if (selectedSlotIndex !== null) payload.targetSlotIndex = selectedSlotIndex;
+      socket.emit('launcher:register-from-file', payload, (res) => {
+        if (res && res.success && res.app) {
+          showToast(`Added ${res.app.name}`, 'success');
+          selectedSlotIndex = null;
+          fetchApps();
+        } else {
+          showToast(res?.error || 'Failed to add app', 'error');
+        }
+      });
+      pdFilePicker.value = '';
+    });
+  }
+
+  // Drop native .exe / .lnk straight onto the phone bezel or dock
+  const pdMainDropHost = document.getElementById('page-deck');
+  if (pdMainDropHost) {
+    pdMainDropHost.addEventListener('dragover', (e) => {
+      if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) {
+        e.preventDefault();
+      }
+    });
+    pdMainDropHost.addEventListener('drop', (e) => {
+      if (!e.dataTransfer || !e.dataTransfer.files || e.dataTransfer.files.length === 0) return;
+      e.preventDefault();
+      if (!socket) return;
+      const files = Array.from(e.dataTransfer.files);
+      const slotNode = e.target.closest('.pd-key');
+      const droppedSlotIdx = slotNode ? parseInt(slotNode.dataset.slotIndex, 10) : null;
+      files.forEach((file) => {
+        if (!file.path) return;
+        const payload = { filePath: file.path, category: 'Developer' };
+        if (activeDeckScreenId) payload.targetScreenId = activeDeckScreenId;
+        if (files.length === 1 && Number.isInteger(droppedSlotIdx)) {
+          payload.targetSlotIndex = droppedSlotIdx;
+        }
+        socket.emit('launcher:register-from-file', payload, (res) => {
+          if (res && res.success && res.app) {
+            showToast(`Added ${res.app.name}`, 'success');
+            fetchApps();
+          }
+        });
+      });
+    });
+  }
+
+  // Running & Installed PC Apps Picker Modal
+  function renderDiscoveredAppsModal(filterText = '') {
+    if (!pdAppsModalList) return;
+    const q = filterText.trim().toLowerCase();
+    pdAppsModalList.innerHTML = '';
+
+    const match = (app) => !q || (app.name || '').toLowerCase().includes(q) || (app.executablePath || '').toLowerCase().includes(q);
+    const running = discoveredRunningApps.filter(match);
+    const installed = discoveredInstalledApps.filter(match);
+
+    const addGroup = (label, list, isRunning) => {
+      if (list.length === 0) return;
+      const hdr = document.createElement('div');
+      hdr.className = 'pd-discovered-section';
+      hdr.textContent = `${label} (${list.length})`;
+      pdAppsModalList.appendChild(hdr);
+
+      list.forEach((app) => {
+        const row = document.createElement('div');
+        row.className = 'pd-discovered-row';
+        row.innerHTML = `
+          <div class="pd-discovered-meta">
+            <div class="pd-discovered-name">${escapeHtml(app.name || 'App')}${isRunning ? '<span class="pd-discovered-badge">RUNNING</span>' : ''}</div>
+            <div class="pd-discovered-path" title="${escapeHtml(app.executablePath || '')}">${escapeHtml(app.executablePath || '')}</div>
+          </div>
+          <button class="pd-subtle-btn">+ Add</button>
+        `;
+        row.querySelector('button').addEventListener('click', () => {
+          if (!socket || !app.executablePath) return;
+          const payload = { filePath: app.executablePath, category: app.category || 'Utility' };
+          if (activeDeckScreenId) payload.targetScreenId = activeDeckScreenId;
+          if (selectedSlotIndex !== null) payload.targetSlotIndex = selectedSlotIndex;
+          socket.emit('launcher:register-from-file', payload, (res) => {
+            if (res && res.success && res.app) {
+              showToast(`Added ${res.app.name}`, 'success');
+              selectedSlotIndex = null;
+              fetchApps();
+            } else {
+              showToast(res?.error || 'Failed to add app', 'error');
+            }
+          });
+        });
+        pdAppsModalList.appendChild(row);
+      });
+    };
+
+    addGroup('Running Now', running, true);
+    addGroup('Installed on PC', installed, false);
+
+    if (running.length === 0 && installed.length === 0) {
+      pdAppsModalList.innerHTML = `<div class="clipboard-history-empty">No matching PC apps found.</div>`;
+    }
+  }
+
+  if (pdScanAppsBtn && pdAppsModalBackdrop) {
+    pdScanAppsBtn.addEventListener('click', () => {
+      if (!socket) return;
+      pdAppsModalBackdrop.style.display = 'flex';
+      if (pdAppsModalList) pdAppsModalList.innerHTML = `<div class="clipboard-history-empty">Scanning running and installed apps...</div>`;
+      if (pdAppsModalSearch) pdAppsModalSearch.value = '';
+      socket.emit('launcher:scan-system-apps', (res) => {
+        if (res && res.success) {
+          discoveredRunningApps = Array.isArray(res.running) ? res.running : [];
+          discoveredInstalledApps = Array.isArray(res.installed) ? res.installed : [];
+          renderDiscoveredAppsModal('');
+        } else {
+          if (pdAppsModalList) pdAppsModalList.innerHTML = `<div class="clipboard-history-empty">Failed to scan PC applications.</div>`;
+        }
+      });
+    });
+  }
+  if (pdAppsModalClose && pdAppsModalBackdrop) {
+    pdAppsModalClose.addEventListener('click', () => { pdAppsModalBackdrop.style.display = 'none'; });
+  }
+  if (pdAppsModalBackdrop) {
+    pdAppsModalBackdrop.addEventListener('click', (e) => {
+      if (e.target === pdAppsModalBackdrop) pdAppsModalBackdrop.style.display = 'none';
+    });
+  }
+  if (pdAppsModalSearch) {
+    pdAppsModalSearch.addEventListener('input', (e) => renderDiscoveredAppsModal(String(e.target.value || '')));
+  }
+
+  // Electron-safe custom modal (replaces window.prompt / window.confirm)
+  const pdModalBackdrop = document.getElementById('pd-modal-backdrop');
+  const pdModalTitle = document.getElementById('pd-modal-title');
+  const pdModalDesc = document.getElementById('pd-modal-desc');
+  const pdModalInput = document.getElementById('pd-modal-input');
+  const pdModalCancel = document.getElementById('pd-modal-cancel');
+  const pdModalConfirm = document.getElementById('pd-modal-confirm');
+  let pdModalHandler = null;
+
+  function closeDeckModal() {
+    if (pdModalBackdrop) pdModalBackdrop.style.display = 'none';
+    pdModalHandler = null;
+  }
+
+  function openDeckModal({ title, desc, defaultValue = '', confirmLabel = 'Save', showInput = true, onConfirm }) {
+    if (!pdModalBackdrop) return;
+    if (pdModalTitle) pdModalTitle.textContent = title;
+    if (pdModalDesc) pdModalDesc.textContent = desc;
+    if (pdModalConfirm) pdModalConfirm.textContent = confirmLabel;
+    if (pdModalInput) {
+      pdModalInput.style.display = showInput ? 'block' : 'none';
+      pdModalInput.value = defaultValue;
+    }
+    pdModalHandler = onConfirm;
+    pdModalBackdrop.style.display = 'flex';
+    if (showInput && pdModalInput) {
+      setTimeout(() => {
+        pdModalInput.focus();
+        pdModalInput.select();
+      }, 20);
+    }
+  }
+
+  if (pdModalCancel) pdModalCancel.addEventListener('click', closeDeckModal);
+  if (pdModalBackdrop) {
+    pdModalBackdrop.addEventListener('click', (e) => {
+      if (e.target === pdModalBackdrop) closeDeckModal();
+    });
+  }
+  if (pdModalConfirm) {
+    pdModalConfirm.addEventListener('click', () => {
+      const fn = pdModalHandler;
+      const val = pdModalInput ? pdModalInput.value.trim() : '';
+      closeDeckModal();
+      if (fn) fn(val);
+    });
+  }
+  if (pdModalInput) {
+    pdModalInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        if (pdModalConfirm) pdModalConfirm.click();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        closeDeckModal();
+      }
+    });
+  }
+
+  function triggerAddDeckScreen() {
+    if (!socket) return;
+    const defaultName = `Page ${deckScreens.length + 1}`;
+    openDeckModal({
+      title: 'New Stream Deck Page',
+      desc: 'Enter a name for the new page. It will appear immediately on mobile.',
+      defaultValue: defaultName,
+      confirmLabel: 'Create Page',
+      showInput: true,
+      onConfirm: (name) => {
+        if (!name) return;
+        socket.emit('deck:screen:create', { name, type: 'custom' }, (res) => {
+          if (res && res.success && res.screen) {
+            activeDeckScreenId = res.screen.id;
+            if (Array.isArray(res.screens)) deckScreens = res.screens;
+            selectedSlotIndex = 0;
+            renderDeckBuilder();
+            showToast(`Created "${res.screen.name}"`, 'success');
+          } else {
+            showToast(res?.error || 'Failed to create page', 'error');
+          }
+        });
+      },
+    });
+  }
+
+  if (deckAddScreenBtn) {
+    deckAddScreenBtn.addEventListener('click', triggerAddDeckScreen);
+  }
+
+  if (deckRenameScreenBtn) {
+    deckRenameScreenBtn.addEventListener('click', () => {
+      const activeScreen = deckScreens.find((s) => s.id === activeDeckScreenId);
+      if (!socket || !activeScreen) return;
+      openDeckModal({
+        title: 'Rename Page',
+        desc: 'Update the display name for this Stream Deck page.',
+        defaultValue: activeScreen.name,
+        confirmLabel: 'Rename',
+        showInput: true,
+        onConfirm: (name) => {
+          if (!name || name === activeScreen.name) return;
+          activeScreen.name = name;
+          renderDeckBuilder();
+          socket.emit('deck:screen:rename', { id: activeScreen.id, name }, (res) => {
+            if (res && res.success) {
+              showToast(`Renamed to "${name}"`, 'success');
+            } else {
+              showToast(res?.error || 'Failed to rename page', 'error');
+            }
+          });
+        },
+      });
+    });
+  }
+
+  if (deckDeleteScreenBtn) {
+    deckDeleteScreenBtn.addEventListener('click', () => {
+      const activeScreen = deckScreens.find((s) => s.id === activeDeckScreenId);
+      if (!socket || !activeScreen || deckScreens.length <= 1) return;
+      openDeckModal({
+        title: `Delete "${activeScreen.name}"?`,
+        desc: 'This removes the page from your deck. Your registered apps stay safe.',
+        confirmLabel: 'Delete Page',
+        showInput: false,
+        onConfirm: () => {
+          socket.emit('deck:screen:delete', { id: activeScreen.id }, (res) => {
+            if (res && res.success) {
+              if (Array.isArray(res.screens)) deckScreens = res.screens;
+              ensureActiveDeckScreen();
+              renderDeckBuilder();
+              showToast(`Deleted "${activeScreen.name}"`, 'info');
+            } else {
+              showToast(res?.error || 'Failed to delete page', 'error');
+            }
+          });
+        },
+      });
+    });
   }
 
   // --- Initial Bootstrap ---
