@@ -635,6 +635,53 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
         return Icons.dark_mode_rounded;
       case 'delete_bin':
         return Icons.delete_sweep_rounded;
+      case 'videocam':
+      case 'video_call':
+      case 'zoom':
+      case 'teams':
+        return Icons.videocam_rounded;
+      case 'mic_on':
+        return Icons.mic_rounded;
+      case 'hand':
+        return Icons.pan_tool_rounded;
+      case 'captions':
+        return Icons.closed_caption_rounded;
+      case 'chat':
+      case 'discord':
+        return Icons.chat_bubble_rounded;
+      case 'people':
+        return Icons.people_rounded;
+      case 'call_end':
+        return Icons.call_end_rounded;
+      case 'call':
+        return Icons.call_rounded;
+      case 'share_screen':
+        return Icons.present_to_all_rounded;
+      case 'headset_off':
+        return Icons.headset_off_rounded;
+      case 'search':
+        return Icons.search_rounded;
+      case 'inbox':
+        return Icons.inbox_rounded;
+      case 'check_all':
+        return Icons.done_all_rounded;
+      case 'pin':
+        return Icons.push_pin_rounded;
+      case 'broadcast':
+      case 'obs':
+        return Icons.sensors_rounded;
+      case 'layers':
+        return Icons.layers_rounded;
+      case 'swap':
+        return Icons.swap_horiz_rounded;
+      case 'save':
+        return Icons.save_rounded;
+      case 'wand':
+        return Icons.auto_fix_high_rounded;
+      case 'heart':
+        return Icons.favorite_rounded;
+      case 'blur':
+        return Icons.blur_on_rounded;
       default:
         return Icons.rocket_launch_rounded;
     }

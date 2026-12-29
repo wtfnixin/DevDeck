@@ -7,7 +7,7 @@ import { WebsiteRegistryService } from '../services/websiteRegistryService';
 import { ClipboardService } from '../services/clipboardService';
 import { WorkspaceService } from '../services/workspaceService';
 import { AppDiscoveryService } from '../services/appDiscoveryService';
-import { DeckScreenService, SYSTEM_ACTIONS } from '../services/deckScreenService';
+import { DeckScreenService, SYSTEM_ACTIONS, TEMPLATE_ACTIONS } from '../services/deckScreenService';
 import { DeviceRepository } from '../repositories/deviceRepository';
 import { ShortcutResolver } from '../utils/shortcutResolver';
 import {
@@ -57,6 +57,7 @@ function broadcastDeckScreens(io: Server): void {
     io.emit('deck:screens:updated', {
       screens: DeckScreenService.getHydratedScreens(),
       systemActions: SYSTEM_ACTIONS,
+      templates: DeckScreenService.getPlatformTemplates(),
     });
   } catch (error) {
     logger.error('Failed to broadcast deck screens:', error);
@@ -513,12 +514,32 @@ export function registerSocketEvents(io: Server, socket: Socket): void {
       const cb = typeof dataOrCallback === 'function' ? dataOrCallback : (typeof callback === 'function' ? callback : undefined);
       try {
         const screens = DeckScreenService.getHydratedScreens();
-        const res = { success: true, screens, systemActions: SYSTEM_ACTIONS };
+        const res = {
+          success: true,
+          screens,
+          systemActions: SYSTEM_ACTIONS,
+          templates: DeckScreenService.getPlatformTemplates(),
+        };
         if (cb) cb(res);
         socket.emit('deck:screens:response', res);
       } catch (error: any) {
         logger.error('Failed to handle deck:screens:get:', error);
         if (cb) cb({ success: false, error: error.message });
+      }
+    });
+
+    // Deck Screens: Create a screen from a built-in platform template
+    socket.on('deck:screen:create-from-template', (payload: any, callback?: (res: any) => void) => {
+      try {
+        const templateId = String(payload?.templateId || '').trim();
+        if (!templateId) throw new Error('Missing templateId');
+        const screen = DeckScreenService.createScreenFromTemplate(templateId);
+        const screens = DeckScreenService.getHydratedScreens();
+        if (callback) callback({ success: true, screen, screens });
+        broadcastDeckScreens(io);
+      } catch (error: any) {
+        logger.error('Failed to handle deck:screen:create-from-template:', error);
+        if (callback) callback({ success: false, error: error.message });
       }
     });
 
@@ -788,6 +809,20 @@ export function registerSocketEvents(io: Server, socket: Socket): void {
           handler(cb);
         } catch (error: any) {
           logger.error(`${eventName} error:`, error);
+          if (cb) cb({ success: false, error: error.message });
+        }
+      });
+    }
+
+    // Platform template hotkey actions (zero extra processes / 0 MB resident)
+    for (const tplAction of TEMPLATE_ACTIONS) {
+      if (!tplAction.vkCodes || tplAction.vkCodes.length === 0) continue;
+      socket.on(tplAction.event, (dataOrCallback?: any, callback?: (res: any) => void) => {
+        const cb = typeof dataOrCallback === 'function' ? dataOrCallback : (typeof callback === 'function' ? callback : undefined);
+        try {
+          SystemControlManager.sendHotkey(tplAction.vkCodes!, cb);
+        } catch (error: any) {
+          logger.error(`${tplAction.event} error:`, error);
           if (cb) cb({ success: false, error: error.message });
         }
       });

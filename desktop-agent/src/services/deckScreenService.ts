@@ -11,7 +11,153 @@ export interface SystemActionDef {
   name: string;
   icon: string;
   event: string;
+  vkCodes?: number[];
 }
+
+export interface PlatformTemplateDef {
+  id: string;
+  name: string;
+  description: string;
+  icon: string;
+  accent: string;
+  actions: SystemActionDef[];
+}
+
+// Win32 VK helper constants for clean template definitions
+const VK = {
+  CTRL: 17, SHIFT: 16, ALT: 18, WIN: 91, ESC: 27, SPACE: 32,
+  F1: 112, F2: 113, F3: 114, F4: 115, F5: 116, F6: 117, F7: 118, F8: 119, F9: 120, F10: 121,
+  OEM_3: 192, // backtick `
+  A: 65, B: 66, C: 67, D: 68, E: 69, F: 70, G: 71, H: 72, I: 73,
+  K: 75, L: 76, M: 77, O: 79, P: 80, Q: 81, R: 82, S: 83, T: 84,
+  U: 85, V: 86, W: 87, Y: 89,
+};
+
+export const PLATFORM_TEMPLATES: PlatformTemplateDef[] = [
+  {
+    id: 'gmeet',
+    name: 'Google Meet',
+    description: 'Mic, camera, hand, captions, chat & leave',
+    icon: 'video_call',
+    accent: '#22c55e',
+    actions: [
+      { id: 'tpl:gmeet:mic', name: 'Mute Mic', icon: 'mic_off', event: 'tpl:gmeet:mic', vkCodes: [VK.CTRL, VK.D] },
+      { id: 'tpl:gmeet:cam', name: 'Camera', icon: 'videocam', event: 'tpl:gmeet:cam', vkCodes: [VK.CTRL, VK.E] },
+      { id: 'tpl:gmeet:hand', name: 'Raise Hand', icon: 'hand', event: 'tpl:gmeet:hand', vkCodes: [VK.CTRL, VK.ALT, VK.H] },
+      { id: 'tpl:gmeet:captions', name: 'Captions', icon: 'captions', event: 'tpl:gmeet:captions', vkCodes: [VK.C] },
+      { id: 'tpl:gmeet:chat', name: 'Chat', icon: 'chat', event: 'tpl:gmeet:chat', vkCodes: [VK.CTRL, VK.ALT, VK.C] },
+      { id: 'tpl:gmeet:people', name: 'People', icon: 'people', event: 'tpl:gmeet:people', vkCodes: [VK.CTRL, VK.ALT, VK.P] },
+      { id: 'tpl:gmeet:push', name: 'Push Talk', icon: 'mic_on', event: 'tpl:gmeet:push', vkCodes: [VK.SPACE] },
+      { id: 'tpl:gmeet:leave', name: 'Leave Call', icon: 'call_end', event: 'tpl:gmeet:leave', vkCodes: [VK.CTRL, VK.W] },
+    ],
+  },
+  {
+    id: 'zoom',
+    name: 'Zoom',
+    description: 'Mute, video, share screen, record & leave',
+    icon: 'zoom',
+    accent: '#3b82f6',
+    actions: [
+      { id: 'tpl:zoom:mute', name: 'Mute', icon: 'mic_off', event: 'tpl:zoom:mute', vkCodes: [VK.ALT, VK.A] },
+      { id: 'tpl:zoom:video', name: 'Video', icon: 'videocam', event: 'tpl:zoom:video', vkCodes: [VK.ALT, VK.V] },
+      { id: 'tpl:zoom:hand', name: 'Raise Hand', icon: 'hand', event: 'tpl:zoom:hand', vkCodes: [VK.ALT, VK.Y] },
+      { id: 'tpl:zoom:people', name: 'Participants', icon: 'people', event: 'tpl:zoom:people', vkCodes: [VK.ALT, VK.U] },
+      { id: 'tpl:zoom:chat', name: 'Chat', icon: 'chat', event: 'tpl:zoom:chat', vkCodes: [VK.ALT, VK.H] },
+      { id: 'tpl:zoom:share', name: 'Share Screen', icon: 'share_screen', event: 'tpl:zoom:share', vkCodes: [VK.ALT, VK.S] },
+      { id: 'tpl:zoom:record', name: 'Record', icon: 'screen_record', event: 'tpl:zoom:record', vkCodes: [VK.ALT, VK.R] },
+      { id: 'tpl:zoom:leave', name: 'Leave', icon: 'call_end', event: 'tpl:zoom:leave', vkCodes: [VK.ALT, VK.Q] },
+    ],
+  },
+  {
+    id: 'discord',
+    name: 'Discord',
+    description: 'Mute, deafen, quick switch, inbox & pins',
+    icon: 'discord',
+    accent: '#6366f1',
+    actions: [
+      { id: 'tpl:discord:mute', name: 'Mute', icon: 'mic_off', event: 'tpl:discord:mute', vkCodes: [VK.CTRL, VK.SHIFT, VK.M] },
+      { id: 'tpl:discord:deafen', name: 'Deafen', icon: 'headset_off', event: 'tpl:discord:deafen', vkCodes: [VK.CTRL, VK.SHIFT, VK.D] },
+      { id: 'tpl:discord:switch', name: 'Quick Switch', icon: 'search', event: 'tpl:discord:switch', vkCodes: [VK.CTRL, VK.K] },
+      { id: 'tpl:discord:search', name: 'Search', icon: 'search', event: 'tpl:discord:search', vkCodes: [VK.CTRL, VK.F] },
+      { id: 'tpl:discord:inbox', name: 'Inbox', icon: 'inbox', event: 'tpl:discord:inbox', vkCodes: [VK.CTRL, VK.I] },
+      { id: 'tpl:discord:read', name: 'Mark Read', icon: 'check_all', event: 'tpl:discord:read', vkCodes: [VK.SHIFT, VK.ESC] },
+      { id: 'tpl:discord:pins', name: 'Pins', icon: 'pin', event: 'tpl:discord:pins', vkCodes: [VK.CTRL, VK.P] },
+      { id: 'tpl:discord:gif', name: 'GIF Picker', icon: 'emoji', event: 'tpl:discord:gif', vkCodes: [VK.CTRL, VK.G] },
+    ],
+  },
+  {
+    id: 'teams',
+    name: 'Microsoft Teams',
+    description: 'Mute, camera, hand, share tray & leave',
+    icon: 'teams',
+    accent: '#8b5cf6',
+    actions: [
+      { id: 'tpl:teams:mute', name: 'Mute', icon: 'mic_off', event: 'tpl:teams:mute', vkCodes: [VK.CTRL, VK.SHIFT, VK.M] },
+      { id: 'tpl:teams:cam', name: 'Camera', icon: 'videocam', event: 'tpl:teams:cam', vkCodes: [VK.CTRL, VK.SHIFT, VK.O] },
+      { id: 'tpl:teams:hand', name: 'Raise Hand', icon: 'hand', event: 'tpl:teams:hand', vkCodes: [VK.CTRL, VK.SHIFT, VK.K] },
+      { id: 'tpl:teams:share', name: 'Share Tray', icon: 'share_screen', event: 'tpl:teams:share', vkCodes: [VK.CTRL, VK.SHIFT, VK.E] },
+      { id: 'tpl:teams:bg', name: 'BG Blur', icon: 'blur', event: 'tpl:teams:bg', vkCodes: [VK.CTRL, VK.SHIFT, VK.P] },
+      { id: 'tpl:teams:accept', name: 'Accept Call', icon: 'call', event: 'tpl:teams:accept', vkCodes: [VK.CTRL, VK.SHIFT, VK.A] },
+      { id: 'tpl:teams:chat', name: 'Search', icon: 'search', event: 'tpl:teams:chat', vkCodes: [VK.CTRL, VK.E] },
+      { id: 'tpl:teams:leave', name: 'Leave', icon: 'call_end', event: 'tpl:teams:leave', vkCodes: [VK.CTRL, VK.SHIFT, VK.H] },
+    ],
+  },
+  {
+    id: 'obs',
+    name: 'OBS Studio',
+    description: 'Stream, record, pause, replay & audio mute',
+    icon: 'obs',
+    accent: '#ec4899',
+    actions: [
+      { id: 'tpl:obs:stream', name: 'Stream', icon: 'broadcast', event: 'tpl:obs:stream', vkCodes: [VK.CTRL, VK.ALT, VK.F1] },
+      { id: 'tpl:obs:record', name: 'Record', icon: 'screen_record', event: 'tpl:obs:record', vkCodes: [VK.CTRL, VK.ALT, VK.F2] },
+      { id: 'tpl:obs:pause', name: 'Pause Rec', icon: 'play_pause', event: 'tpl:obs:pause', vkCodes: [VK.CTRL, VK.ALT, VK.F3] },
+      { id: 'tpl:obs:studio', name: 'Studio Mode', icon: 'layers', event: 'tpl:obs:studio', vkCodes: [VK.CTRL, VK.ALT, VK.F4] },
+      { id: 'tpl:obs:replay', name: 'Save Replay', icon: 'restart', event: 'tpl:obs:replay', vkCodes: [VK.CTRL, VK.ALT, VK.F5] },
+      { id: 'tpl:obs:transition', name: 'Transition', icon: 'swap', event: 'tpl:obs:transition', vkCodes: [VK.CTRL, VK.ALT, VK.F6] },
+      { id: 'tpl:obs:desktop', name: 'Mute Audio', icon: 'volume_off', event: 'system:volume-mute' },
+      { id: 'tpl:obs:mic', name: 'Mute Mic', icon: 'mic_off', event: 'system:mic-mute' },
+    ],
+  },
+  {
+    id: 'vscode',
+    name: 'VS Code',
+    description: 'Palette, terminal, quick open, debug & format',
+    icon: 'code',
+    accent: '#0ea5e9',
+    actions: [
+      { id: 'tpl:vscode:palette', name: 'Palette', icon: 'terminal', event: 'tpl:vscode:palette', vkCodes: [VK.CTRL, VK.SHIFT, VK.P] },
+      { id: 'tpl:vscode:open', name: 'Quick Open', icon: 'search', event: 'tpl:vscode:open', vkCodes: [VK.CTRL, VK.P] },
+      { id: 'tpl:vscode:terminal', name: 'Terminal', icon: 'terminal', event: 'tpl:vscode:terminal', vkCodes: [VK.CTRL, VK.OEM_3] },
+      { id: 'tpl:vscode:search', name: 'Find All', icon: 'search', event: 'tpl:vscode:search', vkCodes: [VK.CTRL, VK.SHIFT, VK.F] },
+      { id: 'tpl:vscode:sidebar', name: 'Sidebar', icon: 'layers', event: 'tpl:vscode:sidebar', vkCodes: [VK.CTRL, VK.B] },
+      { id: 'tpl:vscode:save', name: 'Save', icon: 'save', event: 'tpl:vscode:save', vkCodes: [VK.CTRL, VK.S] },
+      { id: 'tpl:vscode:debug', name: 'Run / Debug', icon: 'play_pause', event: 'tpl:vscode:debug', vkCodes: [VK.F5] },
+      { id: 'tpl:vscode:format', name: 'Format', icon: 'wand', event: 'tpl:vscode:format', vkCodes: [VK.SHIFT, VK.ALT, VK.F] },
+    ],
+  },
+  {
+    id: 'spotify',
+    name: 'Spotify & Media',
+    description: 'Playback, volume, mute, like & search',
+    icon: 'music',
+    accent: '#10b981',
+    actions: [
+      { id: 'system:media-play-pause', name: 'Play / Pause', icon: 'play_pause', event: 'system:media-play-pause' },
+      { id: 'system:media-prev', name: 'Prev Track', icon: 'skip_previous', event: 'system:media-prev' },
+      { id: 'system:media-next', name: 'Next Track', icon: 'skip_next', event: 'system:media-next' },
+      { id: 'system:volume-up', name: 'Volume Up', icon: 'volume_up', event: 'system:volume-up' },
+      { id: 'system:volume-down', name: 'Volume Down', icon: 'volume_down', event: 'system:volume-down' },
+      { id: 'system:volume-mute', name: 'Mute', icon: 'volume_off', event: 'system:volume-mute' },
+      { id: 'tpl:spotify:like', name: 'Like Song', icon: 'heart', event: 'tpl:spotify:like', vkCodes: [VK.ALT, VK.SHIFT, VK.B] },
+      { id: 'tpl:spotify:search', name: 'Search', icon: 'search', event: 'tpl:spotify:search', vkCodes: [VK.CTRL, VK.L] },
+    ],
+  },
+];
+
+export const TEMPLATE_ACTIONS: SystemActionDef[] = PLATFORM_TEMPLATES.flatMap((t) =>
+  t.actions.filter((a) => a.id.startsWith('tpl:'))
+);
 
 export const SYSTEM_ACTIONS: SystemActionDef[] = [
   // Audio & Display (default seeded screen)
@@ -69,6 +215,49 @@ const MAX_SCREENS = 12;
 export class DeckScreenService {
   public static getSystemActions(): SystemActionDef[] {
     return SYSTEM_ACTIONS;
+  }
+
+  public static getPlatformTemplates(): Array<Omit<PlatformTemplateDef, 'actions'> & { count: number }> {
+    return PLATFORM_TEMPLATES.map((t) => ({
+      id: t.id,
+      name: t.name,
+      description: t.description,
+      icon: t.icon,
+      accent: t.accent,
+      count: t.actions.length,
+    }));
+  }
+
+  public static createScreenFromTemplate(templateId: string): HydratedDeckScreen {
+    const template = PLATFORM_TEMPLATES.find((t) => t.id === templateId);
+    if (!template) throw new Error(`Unknown platform template: ${templateId}`);
+
+    const countRow = db.prepare('SELECT count(*) as count FROM deck_screens').get() as { count: number };
+    if (countRow.count >= MAX_SCREENS) {
+      throw new Error(`Maximum of ${MAX_SCREENS} screens reached`);
+    }
+
+    const maxOrder = db.prepare('SELECT COALESCE(MAX(order_index), -1) as maxOrder FROM deck_screens').get() as { maxOrder: number };
+    const id = `screen-${crypto.randomUUID().slice(0, 8)}`;
+    const nextOrder = maxOrder.maxOrder + 1;
+
+    const insertScreen = db.prepare('INSERT INTO deck_screens (id, name, type, order_index) VALUES (?, ?, ?, ?)');
+    const insertSlot = db.prepare(
+      'INSERT OR REPLACE INTO deck_slots (id, screen_id, slot_index, item_type, item_id) VALUES (?, ?, ?, ?, ?)'
+    );
+
+    const tx = db.transaction(() => {
+      insertScreen.run(id, template.name, 'custom', nextOrder);
+      template.actions.slice(0, SLOTS_PER_SCREEN).forEach((act, idx) => {
+        insertSlot.run(crypto.randomUUID(), id, idx, 'system_action', act.id);
+      });
+    });
+    tx();
+
+    logger.info(`✨ Created deck screen from template "${template.name}" (${id})`);
+    const created = this.getHydratedScreens().find((s) => s.id === id);
+    if (!created) throw new Error('Failed to load created template screen');
+    return created;
   }
 
   public static seedDefaults(): void {
@@ -145,7 +334,7 @@ export class DeckScreenService {
     const appMap = new Map(apps.map(a => [a.id, a]));
     const webMap = new Map(websites.map(w => [w.id, w]));
     const wsMap = new Map(workspaces.map(ws => [ws.id, ws]));
-    const sysMap = new Map(SYSTEM_ACTIONS.map(s => [s.id, s]));
+    const sysMap = new Map([...SYSTEM_ACTIONS, ...TEMPLATE_ACTIONS].map(s => [s.id, s]));
 
     const slotsByScreen = new Map<string, (HydratedDeckSlot | null)[]>();
     for (const sc of screens) {

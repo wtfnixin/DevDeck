@@ -80,16 +80,24 @@ class SystemControl
         keybd_event(vk, 0, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP, UIntPtr.Zero);
     }
 
+    private static bool IsExtendedKey(byte vk)
+    {
+        return vk == 0x5B || vk == 0x5C // Left/Right Win
+            || (vk >= 0x21 && vk <= 0x2E); // PageUp/Down, End/Home, Arrows, Insert, Delete
+    }
+
     private static void SendHotkey(byte[] vks)
     {
         for (int i = 0; i < vks.Length; i++)
         {
-            keybd_event(vks[i], 0, 0, UIntPtr.Zero);
+            uint flags = IsExtendedKey(vks[i]) ? KEYEVENTF_EXTENDEDKEY : 0;
+            keybd_event(vks[i], 0, flags, UIntPtr.Zero);
         }
         System.Threading.Thread.Sleep(25);
         for (int i = vks.Length - 1; i >= 0; i--)
         {
-            keybd_event(vks[i], 0, KEYEVENTF_KEYUP, UIntPtr.Zero);
+            uint flags = (IsExtendedKey(vks[i]) ? KEYEVENTF_EXTENDEDKEY : 0) | KEYEVENTF_KEYUP;
+            keybd_event(vks[i], 0, flags, UIntPtr.Zero);
         }
     }
 

@@ -72,6 +72,15 @@ export class SystemControlManager {
     });
   }
 
+  // Generic hotkey runner for platform screen templates (0 MB resident)
+  public static sendHotkey(vkCodes: number[], cb?: (res: any) => void): void {
+    if (!Array.isArray(vkCodes) || vkCodes.length === 0) {
+      if (typeof cb === 'function') cb({ success: false, error: 'Missing hotkey VK codes.' });
+      return;
+    }
+    this.runHelper(['hotkey', ...vkCodes.map((vk) => String(vk))], cb);
+  }
+
   // 1. Media Playback (Win32 VK_MEDIA_* codes)
   public static mediaPlayPause(cb?: (res: any) => void): void {
     this.runHelper(['media', '179'], cb);

@@ -22,6 +22,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let allWorkspaces = [];
   let deckScreens = [];
   let deckSystemActions = [];
+  let deckTemplates = [];
   let activeDeckScreenId = null;
   let selectedSlotIndex = null;
   let activePaletteType = 'app';
@@ -1116,6 +1117,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (data && Array.isArray(data.screens)) {
         deckScreens = data.screens;
         if (Array.isArray(data.systemActions)) deckSystemActions = data.systemActions;
+        if (Array.isArray(data.templates)) deckTemplates = data.templates;
         ensureActiveDeckScreen();
         renderDeckBuilder();
       }
@@ -1309,6 +1311,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (res && res.success && Array.isArray(res.screens)) {
         deckScreens = res.screens;
         if (Array.isArray(res.systemActions)) deckSystemActions = res.systemActions;
+        if (Array.isArray(res.templates)) deckTemplates = res.templates;
         ensureActiveDeckScreen();
         renderDeckBuilder();
       }
@@ -1433,6 +1436,69 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     if (key.includes('delete_bin')) {
       return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m3 0V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/></svg>';
+    }
+    if (key.includes('videocam') || key.includes('video_call') || key === 'zoom' || key === 'teams') {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/></svg>';
+    }
+    if (key.includes('mic_on')) {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4"/></svg>';
+    }
+    if (key.includes('hand')) {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0v4M14 10V4a2 2 0 0 0-4 0v6M10 10V6a2 2 0 0 0-4 0v8a6 6 0 0 0 12 0v-3"/></svg>';
+    }
+    if (key.includes('captions')) {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 13h4M13 13h4M7 16h6"/></svg>';
+    }
+    if (key.includes('chat') || key.includes('discord')) {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
+    }
+    if (key.includes('people')) {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 19a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 19a5 5 0 0 1 5-4"/></svg>';
+    }
+    if (key.includes('call_end')) {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 15c5-5 13-5 18 0l-2.5 3.5-3.5-2v-2.2a11 11 0 0 0-6 0v2.2l-3.5 2L3 15z"/></svg>';
+    }
+    if (key === 'call') {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2A19.8 19.8 0 0 1 3 5.18 2 2 0 0 1 5 3h3a2 2 0 0 1 2 1.72c.12.86.37 1.7.72 2.5a2 2 0 0 1-.45 2.11L9 10.6a16 16 0 0 0 4.4 4.4l1.27-1.27a2 2 0 0 1 2.11-.45c.8.35 1.64.6 2.5.72A2 2 0 0 1 22 16.92z"/></svg>';
+    }
+    if (key.includes('share_screen')) {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M12 13V8M9 10l3-3 3 3M8 21h8"/></svg>';
+    }
+    if (key.includes('headset_off')) {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 14v-2a8 8 0 0 1 13.7-5.6M20 12v2a3 3 0 0 1-3 3M3 3l18 18"/></svg>';
+    }
+    if (key === 'search') {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.5" y2="16.5"/></svg>';
+    }
+    if (key.includes('inbox')) {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 4h16v12l-3 4H7l-3-4V4z"/><path d="M4 13h5l2 2h2l2-2h5"/></svg>';
+    }
+    if (key.includes('check_all')) {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="2 12 7 17 16 7"/><polyline points="11 17 13 17 22 7"/></svg>';
+    }
+    if (key === 'pin') {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 17v5M9 4h6l1 6 3 3H5l3-3 1-6z"/></svg>';
+    }
+    if (key.includes('broadcast') || key === 'obs') {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.5 5.5a9.5 9.5 0 0 0 0 13M18.5 5.5a9.5 9.5 0 0 1 0 13"/></svg>';
+    }
+    if (key.includes('layers')) {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>';
+    }
+    if (key === 'swap') {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M7 10l-4 4 4 4M3 14h14M17 6l4 4-4 4M21 10H7"/></svg>';
+    }
+    if (key === 'save') {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>';
+    }
+    if (key === 'wand') {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 4l5 5L8 21l-5-5L15 4zM12 7l5 5"/></svg>';
+    }
+    if (key === 'heart') {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z"/></svg>';
+    }
+    if (key === 'blur') {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2.7l5.6 5.6a8 8 0 1 1-11.2 0L12 2.7z"/></svg>';
     }
     if (itemType === 'website' || key.includes('globe') || key.includes('chrome')) {
       return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>';
@@ -2263,8 +2329,101 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  const pdTemplateBackdrop = document.getElementById('pd-template-modal-backdrop');
+  const pdTemplateClose = document.getElementById('pd-template-modal-close');
+  const pdTemplateBlankInput = document.getElementById('pd-template-blank-input');
+  const pdTemplateBlankBtn = document.getElementById('pd-template-blank-btn');
+  const pdTemplateGrid = document.getElementById('pd-template-grid');
+
+  function closeTemplateModal() {
+    if (pdTemplateBackdrop) pdTemplateBackdrop.style.display = 'none';
+  }
+
+  function renderTemplateGrid() {
+    if (!pdTemplateGrid) return;
+    pdTemplateGrid.innerHTML = '';
+    if (!deckTemplates || deckTemplates.length === 0) {
+      pdTemplateGrid.innerHTML = '<p class="pd-modal-desc" style="grid-column: 1 / -1;">Templates loading…</p>';
+      return;
+    }
+    deckTemplates.forEach((tpl) => {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'pd-template-card';
+      card.innerHTML = `
+        <span class="pd-template-icon" style="color: ${tpl.accent || '#f3f4f6'}; background: ${tpl.accent ? tpl.accent + '1f' : 'rgba(255,255,255,0.07)'};">${getDeckGlyph(tpl.icon, 'system_action')}</span>
+        <span class="pd-template-meta">
+          <span class="pd-template-name">${escapeHtml(tpl.name)}</span>
+          <span class="pd-template-desc">${escapeHtml(tpl.description || `${tpl.count || 8} controls`)}</span>
+        </span>
+      `;
+      card.addEventListener('click', () => {
+        if (!socket) return;
+        socket.emit('deck:screen:create-from-template', { templateId: tpl.id }, (res) => {
+          if (res && res.success && res.screen) {
+            activeDeckScreenId = res.screen.id;
+            if (Array.isArray(res.screens)) deckScreens = res.screens;
+            selectedSlotIndex = 0;
+            renderDeckBuilder();
+            closeTemplateModal();
+            showToast(`Added "${res.screen.name}" page`, 'success');
+          } else {
+            showToast(res?.error || 'Failed to add template', 'error');
+          }
+        });
+      });
+      pdTemplateGrid.appendChild(card);
+    });
+  }
+
+  if (pdTemplateClose) pdTemplateClose.addEventListener('click', closeTemplateModal);
+  if (pdTemplateBackdrop) {
+    pdTemplateBackdrop.addEventListener('click', (e) => {
+      if (e.target === pdTemplateBackdrop) closeTemplateModal();
+    });
+  }
+  if (pdTemplateBlankBtn) {
+    pdTemplateBlankBtn.addEventListener('click', () => {
+      if (!socket) return;
+      const name = (pdTemplateBlankInput?.value || '').trim() || `Page ${deckScreens.length + 1}`;
+      socket.emit('deck:screen:create', { name, type: 'custom' }, (res) => {
+        if (res && res.success && res.screen) {
+          activeDeckScreenId = res.screen.id;
+          if (Array.isArray(res.screens)) deckScreens = res.screens;
+          selectedSlotIndex = 0;
+          renderDeckBuilder();
+          closeTemplateModal();
+          showToast(`Created "${res.screen.name}"`, 'success');
+        } else {
+          showToast(res?.error || 'Failed to create page', 'error');
+        }
+      });
+    });
+  }
+  if (pdTemplateBlankInput) {
+    pdTemplateBlankInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        if (pdTemplateBlankBtn) pdTemplateBlankBtn.click();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        closeTemplateModal();
+      }
+    });
+  }
+
   function triggerAddDeckScreen() {
     if (!socket) return;
+    if (pdTemplateBackdrop) {
+      if (pdTemplateBlankInput) pdTemplateBlankInput.value = `Page ${deckScreens.length + 1}`;
+      renderTemplateGrid();
+      pdTemplateBackdrop.style.display = 'flex';
+      if (pdTemplateBlankInput) {
+        pdTemplateBlankInput.focus();
+        pdTemplateBlankInput.select();
+      }
+      return;
+    }
     const defaultName = `Page ${deckScreens.length + 1}`;
     openDeckModal({
       title: 'New Stream Deck Page',

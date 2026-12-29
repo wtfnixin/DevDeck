@@ -450,6 +450,28 @@
           </div>
         </div>
 
+        <!-- New Page & Platform Templates Picker Modal -->
+        <div class="pd-modal-backdrop" id="pd-template-modal-backdrop" style="display: none;">
+          <div class="pd-modal pd-template-modal" role="dialog" aria-modal="true">
+            <div class="pd-apps-modal-head">
+              <div>
+                <h3 class="pd-modal-title">Add New Page</h3>
+                <p class="pd-modal-desc">Start blank or pick a ready-made platform screen.</p>
+              </div>
+              <button class="pd-subtle-btn" id="pd-template-modal-close">Close</button>
+            </div>
+            <div class="pd-template-blank-row">
+              <input type="text" class="pd-modal-input" id="pd-template-blank-input" maxlength="40" placeholder="Custom blank page name..." />
+              <button class="clip-action-btn primary" id="pd-template-blank-btn">Create Blank</button>
+            </div>
+            <div class="pd-discovered-section">Platform Templates</div>
+            <div class="pd-template-grid" id="pd-template-grid">
+              <!-- Populated dynamically -->
+            </div>
+            <p class="pd-template-tip">Tip: Enable Global Hotkeys in Zoom, Discord, or OBS settings to trigger actions in the background.</p>
+          </div>
+        </div>
+
         <!-- Custom Input Modal (Electron-safe replacement for prompt/confirm) -->
         <div class="pd-modal-backdrop" id="pd-modal-backdrop" style="display: none;">
           <div class="pd-modal" role="dialog" aria-modal="true">

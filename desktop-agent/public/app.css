@@ -2476,4 +2476,96 @@ html, body {
   padding: 0 4px;
 }
 
+/* Platform Templates Picker Modal */
+.pd-template-modal {
+  width: 560px;
+  max-height: 82vh;
+}
+
+.pd-template-blank-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pd-template-blank-row .pd-modal-input {
+  flex: 1;
+}
+
+.pd-template-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  overflow-y: auto;
+  max-height: 44vh;
+  padding-right: 4px;
+}
+
+.pd-template-card {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 11px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #14161a;
+  color: #f3f4f6;
+  text-align: left;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.pd-template-card:hover {
+  border-color: var(--accent);
+  background: #1f242c;
+  transform: translateY(-1px);
+}
+
+.pd-template-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.07);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: #f3f4f6;
+}
+
+.pd-template-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.pd-template-meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pd-template-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: #f9fafb;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pd-template-desc {
+  font-size: 10.5px;
+  color: #9ca3af;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pd-template-tip {
+  font-size: 11px;
+  color: #8b929e;
+  margin-top: 2px;
+}
+
 
