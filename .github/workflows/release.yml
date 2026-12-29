@@ -111,7 +111,20 @@ jobs:
           }
           Copy-Item $outBrightness "desktop-agent\bin\brightness-control.exe" -Force
 
-          # 4. Desktop Switcher Helper
+          # 4. System Control Helper (media, power, hotkeys, mic mute, dark mode, recycle bin)
+          $srcSystemControl = Join-Path $PWD "desktop-agent\src\utils\native\SystemControl.cs"
+          $outSystemControl = Join-Path $PWD "desktop-agent\build\system-control.exe"
+          if (Test-Path $srcSystemControl) {
+            & $csc "/target:winexe" "/out:$outSystemControl" "$srcSystemControl"
+          }
+          if (-not (Test-Path $outSystemControl) -and (Test-Path "desktop-agent\bin\system-control.exe")) {
+            Copy-Item "desktop-agent\bin\system-control.exe" $outSystemControl -Force
+          }
+          if (Test-Path $outSystemControl) {
+            Copy-Item $outSystemControl "desktop-agent\bin\system-control.exe" -Force
+          }
+
+          # 5. Desktop Switcher Helper
           $binDesktopSwitch = Join-Path $PWD "desktop-agent\bin\desktop-switcher.exe"
           $outDesktopSwitch = Join-Path $PWD "desktop-agent\build\desktop-switcher.exe"
           if (Test-Path $binDesktopSwitch) {

@@ -28,6 +28,7 @@ import path from 'path';
 import { BrightnessManager } from '../utils/brightnessManager';
 import { VolumeManager } from '../utils/volumeManager';
 import { DesktopManager } from '../utils/desktopManager';
+import { SystemControlManager } from '../utils/systemControlManager';
 
 function broadcastDeviceStatus(io: Server): void {
   try {
@@ -757,6 +758,40 @@ export function registerSocketEvents(io: Server, socket: Socket): void {
         if (cb) cb({ success: false, error: error.message });
       }
     });
+
+    // Extended native system controls (low-memory, 0 MB resident)
+    const systemActionHandlers: Array<[string, (cb?: (res: any) => void) => void]> = [
+      ['system:media-play-pause', (cb) => SystemControlManager.mediaPlayPause(cb)],
+      ['system:media-next', (cb) => SystemControlManager.mediaNext(cb)],
+      ['system:media-prev', (cb) => SystemControlManager.mediaPrev(cb)],
+      ['system:media-stop', (cb) => SystemControlManager.mediaStop(cb)],
+      ['system:power-lock', (cb) => SystemControlManager.lockPC(cb)],
+      ['system:power-sleep', (cb) => SystemControlManager.sleepPC(cb)],
+      ['system:power-display-off', (cb) => SystemControlManager.displayOff(cb)],
+      ['system:power-restart', (cb) => SystemControlManager.restartPC(cb)],
+      ['system:power-shutdown', (cb) => SystemControlManager.shutdownPC(cb)],
+      ['system:capture-snip', (cb) => SystemControlManager.snippingTool(cb)],
+      ['system:capture-screenshot', (cb) => SystemControlManager.fullScreenshot(cb)],
+      ['system:capture-record', (cb) => SystemControlManager.screenRecord(cb)],
+      ['system:util-task-manager', (cb) => SystemControlManager.taskManager(cb)],
+      ['system:util-emoji', (cb) => SystemControlManager.emojiPicker(cb)],
+      ['system:util-clipboard', (cb) => SystemControlManager.clipboardPicker(cb)],
+      ['system:mic-mute', (cb) => SystemControlManager.toggleMicMute(cb)],
+      ['system:toggle-dark-mode', (cb) => SystemControlManager.toggleDarkMode(cb)],
+      ['system:empty-recycle-bin', (cb) => SystemControlManager.emptyRecycleBin(cb)],
+    ];
+
+    for (const [eventName, handler] of systemActionHandlers) {
+      socket.on(eventName, (dataOrCallback?: any, callback?: (res: any) => void) => {
+        const cb = typeof dataOrCallback === 'function' ? dataOrCallback : (typeof callback === 'function' ? callback : undefined);
+        try {
+          handler(cb);
+        } catch (error: any) {
+          logger.error(`${eventName} error:`, error);
+          if (cb) cb({ success: false, error: error.message });
+        }
+      });
+    }
 
     
   } else {

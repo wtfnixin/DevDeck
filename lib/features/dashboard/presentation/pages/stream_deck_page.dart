@@ -323,6 +323,39 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
       case DeckKeyType.systemAction:
         eventName = key.payload.isNotEmpty ? key.payload : key.id;
         payload = null;
+        if (eventName == 'system:power-restart' || eventName == 'system:power-shutdown') {
+          final isRestart = eventName == 'system:power-restart';
+          showDialog(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              backgroundColor: const Color(0xFF1F242B),
+              title: Text(
+                isRestart ? 'Restart PC?' : 'Shutdown PC?',
+                style: const TextStyle(color: Colors.white),
+              ),
+              content: Text(
+                'Are you sure you want to ${isRestart ? 'restart' : 'shut down'} your computer right now?',
+                style: const TextStyle(color: Colors.white70),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
+                  onPressed: () {
+                    Navigator.of(ctx).pop();
+                    _socketService.emit(eventName, payload);
+                    _showFeedback(key.name, _getIconData(key.iconName));
+                  },
+                  child: Text(isRestart ? 'Restart' : 'Shutdown'),
+                ),
+              ],
+            ),
+          );
+          return;
+        }
         _socketService.emit(eventName, payload);
         _showFeedback(key.name, _getIconData(key.iconName));
         return;
@@ -566,6 +599,42 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
         return Icons.brightness_high_rounded;
       case 'brightness_low':
         return Icons.brightness_low_rounded;
+      case 'play_pause':
+        return Icons.play_arrow_rounded;
+      case 'skip_previous':
+        return Icons.skip_previous_rounded;
+      case 'skip_next':
+        return Icons.skip_next_rounded;
+      case 'stop_media':
+        return Icons.stop_rounded;
+      case 'lock':
+        return Icons.lock_rounded;
+      case 'sleep':
+        return Icons.bedtime_rounded;
+      case 'display_off':
+        return Icons.monitor_rounded;
+      case 'restart':
+        return Icons.restart_alt_rounded;
+      case 'power_off':
+        return Icons.power_settings_new_rounded;
+      case 'screenshot':
+        return Icons.crop_rounded;
+      case 'full_capture':
+        return Icons.screenshot_monitor_rounded;
+      case 'screen_record':
+        return Icons.fiber_manual_record_rounded;
+      case 'task_manager':
+        return Icons.monitor_heart_rounded;
+      case 'emoji':
+        return Icons.emoji_emotions_rounded;
+      case 'clipboard_picker':
+        return Icons.content_paste_rounded;
+      case 'mic_off':
+        return Icons.mic_off_rounded;
+      case 'dark_mode':
+        return Icons.dark_mode_rounded;
+      case 'delete_bin':
+        return Icons.delete_sweep_rounded;
       default:
         return Icons.rocket_launch_rounded;
     }

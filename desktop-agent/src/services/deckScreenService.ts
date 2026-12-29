@@ -14,11 +14,35 @@ export interface SystemActionDef {
 }
 
 export const SYSTEM_ACTIONS: SystemActionDef[] = [
+  // Audio & Display (default seeded screen)
   { id: 'system:volume-up', name: 'Volume Up', icon: 'volume_up', event: 'system:volume-up' },
   { id: 'system:volume-down', name: 'Volume Down', icon: 'volume_down', event: 'system:volume-down' },
   { id: 'system:volume-mute', name: 'Toggle Silent', icon: 'volume_off', event: 'system:volume-mute' },
   { id: 'system:brightness-up', name: 'Brightness Up', icon: 'brightness_high', event: 'system:brightness-up' },
   { id: 'system:brightness-down', name: 'Brightness Down', icon: 'brightness_low', event: 'system:brightness-down' },
+  // 1. Media Playback
+  { id: 'system:media-play-pause', name: 'Play / Pause', icon: 'play_pause', event: 'system:media-play-pause' },
+  { id: 'system:media-prev', name: 'Prev Track', icon: 'skip_previous', event: 'system:media-prev' },
+  { id: 'system:media-next', name: 'Next Track', icon: 'skip_next', event: 'system:media-next' },
+  { id: 'system:media-stop', name: 'Stop Media', icon: 'stop_media', event: 'system:media-stop' },
+  // 2. Power & Session
+  { id: 'system:power-lock', name: 'Lock PC', icon: 'lock', event: 'system:power-lock' },
+  { id: 'system:power-sleep', name: 'Sleep PC', icon: 'sleep', event: 'system:power-sleep' },
+  { id: 'system:power-display-off', name: 'Display Off', icon: 'display_off', event: 'system:power-display-off' },
+  { id: 'system:power-restart', name: 'Restart PC', icon: 'restart', event: 'system:power-restart' },
+  { id: 'system:power-shutdown', name: 'Shutdown PC', icon: 'power_off', event: 'system:power-shutdown' },
+  // 4. Screen Capture & Utilities
+  { id: 'system:capture-snip', name: 'Snipping Tool', icon: 'screenshot', event: 'system:capture-snip' },
+  { id: 'system:capture-screenshot', name: 'Full Capture', icon: 'full_capture', event: 'system:capture-screenshot' },
+  { id: 'system:capture-record', name: 'Screen Record', icon: 'screen_record', event: 'system:capture-record' },
+  { id: 'system:util-task-manager', name: 'Task Manager', icon: 'task_manager', event: 'system:util-task-manager' },
+  { id: 'system:util-emoji', name: 'Emoji Picker', icon: 'emoji', event: 'system:util-emoji' },
+  { id: 'system:util-clipboard', name: 'Clipboard', icon: 'clipboard_picker', event: 'system:util-clipboard' },
+  // 5. Call & Communication
+  { id: 'system:mic-mute', name: 'Mic Mute', icon: 'mic_off', event: 'system:mic-mute' },
+  // 6. Quick System Toggles
+  { id: 'system:toggle-dark-mode', name: 'Dark Mode', icon: 'dark_mode', event: 'system:toggle-dark-mode' },
+  { id: 'system:empty-recycle-bin', name: 'Empty Bin', icon: 'delete_bin', event: 'system:empty-recycle-bin' },
 ];
 
 export interface HydratedDeckSlot {
@@ -88,10 +112,10 @@ export class DeckScreenService {
           });
         }
 
-        // Built-in System Controls screen
+        // Built-in System Controls screen (seed first 8 essential controls)
         const sysId = 'screen-system';
         insertScreen.run(sysId, 'System Controls', 'system', orderIdx++);
-        SYSTEM_ACTIONS.forEach((act, slotIdx) => {
+        SYSTEM_ACTIONS.slice(0, SLOTS_PER_SCREEN).forEach((act, slotIdx) => {
           insertSlot.run(crypto.randomUUID(), sysId, slotIdx, 'system_action', act.id);
         });
       });
