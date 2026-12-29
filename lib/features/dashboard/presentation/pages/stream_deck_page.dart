@@ -322,7 +322,7 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
         break;
       case DeckKeyType.systemAction:
         eventName = key.payload.isNotEmpty ? key.payload : key.id;
-        payload = null;
+        payload = const {};
         if (eventName == 'system:power-restart' || eventName == 'system:power-shutdown') {
           final isRestart = eventName == 'system:power-restart';
           showDialog(

@@ -10,6 +10,7 @@ import { TrustedDeviceService } from '../authentication/trustedDeviceService';
 import { registerSocketEvents } from './socketEvents';
 import { PairingService } from '../authentication/pairingService';
 import { ClipboardService } from '../services/clipboardService';
+import { SystemControlManager } from '../utils/systemControlManager';
 
 
 function proxyFavicon(domain: string, res: http.ServerResponse, currentUrl?: string, depth = 0): void {
@@ -196,8 +197,10 @@ export class SocketServer {
         origin: '*', // Allow connections from any IP (especially mobile clients on local network)
         methods: ['GET', 'POST'],
       },
-      pingTimeout: 10000,
-      pingInterval: 5000,
+      // Relaxed heartbeats for mobile Wi-Fi stability & lower latency
+      pingTimeout: 30000,
+      pingInterval: 15000,
+      perMessageDeflate: false,
     });
 
     this.io.use((socket, next) => {
@@ -277,6 +280,7 @@ export class SocketServer {
 
   public stop(): void {
     ClipboardService.stopPolling();
+    SystemControlManager.shutdown();
     if (this.io) {
       this.io.close();
       logger.info('Socket.IO Server closed.');

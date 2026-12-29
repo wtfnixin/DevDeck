@@ -805,6 +805,7 @@ export function registerSocketEvents(io: Server, socket: Socket): void {
     for (const [eventName, handler] of systemActionHandlers) {
       socket.on(eventName, (dataOrCallback?: any, callback?: (res: any) => void) => {
         const cb = typeof dataOrCallback === 'function' ? dataOrCallback : (typeof callback === 'function' ? callback : undefined);
+        logger.info(`🎛️ System action received: ${eventName} from ${socket.data.deviceName || socket.id}`);
         try {
           handler(cb);
         } catch (error: any) {
@@ -819,6 +820,7 @@ export function registerSocketEvents(io: Server, socket: Socket): void {
       if (!tplAction.vkCodes || tplAction.vkCodes.length === 0) continue;
       socket.on(tplAction.event, (dataOrCallback?: any, callback?: (res: any) => void) => {
         const cb = typeof dataOrCallback === 'function' ? dataOrCallback : (typeof callback === 'function' ? callback : undefined);
+        logger.info(`⌨️ Template action received: ${tplAction.event} from ${socket.data.deviceName || socket.id}`);
         try {
           SystemControlManager.sendHotkey(tplAction.vkCodes!, cb);
         } catch (error: any) {

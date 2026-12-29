@@ -1,15 +1,19 @@
-import { execFile } from 'child_process';
+import { ChildProcess, execFile, spawn } from 'child_process';
 import * as path from 'path';
 import * as fs from 'fs';
 import { logger } from '../core/logger/winston';
 
 /**
- * Lightweight native system control runner.
- * Spawns a tiny precompiled helper (system-control.exe) that executes
- * immediately and exits with 0 MB resident memory overhead.
+ * Low-latency native system control runner.
+ * Keeps a single tiny persistent helper process (system-control.exe daemon, ~2-3 MB)
+ * for instant (<5ms) execution instead of spawning a new process on every tap.
  */
 export class SystemControlManager {
   private static binaryPath: string | null = null;
+  private static daemon: ChildProcess | null = null;
+  private static daemonBuffer = '';
+  private static nextReqId = 1;
+  private static pending = new Map<number, { start: number; label: string; cb: (res: any) => void; timer: NodeJS.Timeout }>();
 
   private static getBinaryPath(): string | null {
     if (this.binaryPath && fs.existsSync(this.binaryPath)) {
@@ -45,6 +49,83 @@ export class SystemControlManager {
     return null;
   }
 
+  private static ensureDaemon(binary: string): ChildProcess | null {
+    if (this.daemon && !this.daemon.killed && this.daemon.stdin && this.daemon.stdin.writable) {
+      return this.daemon;
+    }
+
+    try {
+      const child = spawn(binary, ['daemon'], {
+        stdio: ['pipe', 'pipe', 'ignore'],
+        windowsHide: true,
+      });
+
+      this.daemonBuffer = '';
+      child.stdout.setEncoding('utf8');
+      child.stdout.on('data', (chunk: string) => {
+        this.daemonBuffer += chunk;
+        let idx: number;
+        while ((idx = this.daemonBuffer.indexOf('\n')) >= 0) {
+          const line = this.daemonBuffer.slice(0, idx).trim();
+          this.daemonBuffer = this.daemonBuffer.slice(idx + 1);
+          if (!line) continue;
+
+          const parts = line.split('\t');
+          const id = parseInt(parts[0], 10);
+          const code = parseInt(parts[1] || '1', 10);
+          const output = parts.slice(2).join('\t').trim();
+          const entry = this.pending.get(id);
+          if (!entry) continue;
+
+          this.pending.delete(id);
+          clearTimeout(entry.timer);
+          const elapsed = Date.now() - entry.start;
+          if (code !== 0) {
+            logger.error(`system-control daemon ${entry.label} failed (${elapsed}ms, code ${code})${output ? `: ${output}` : ''}`);
+            entry.cb({ success: false, error: output || `Exit code ${code}` });
+          } else {
+            logger.info(`⚡ system-control ${entry.label} OK in ${elapsed}ms${output ? ` (${output})` : ''}`);
+            entry.cb({ success: true, output });
+          }
+        }
+      });
+
+      const cleanup = () => {
+        if (this.daemon === child) this.daemon = null;
+        for (const [, entry] of this.pending) {
+          clearTimeout(entry.timer);
+          entry.cb({ success: false, error: 'System control helper exited' });
+        }
+        this.pending.clear();
+      };
+
+      child.on('exit', cleanup);
+      child.on('error', cleanup);
+
+      this.daemon = child;
+      return child;
+    } catch (err) {
+      logger.warn('Failed to start system-control daemon, using one-shot fallback:', err);
+      return null;
+    }
+  }
+
+  public static shutdown(): void {
+    if (this.daemon) {
+      try {
+        this.daemon.stdin?.end();
+        this.daemon.kill();
+      } catch {
+        // ignore
+      }
+      this.daemon = null;
+    }
+    for (const [, entry] of this.pending) {
+      clearTimeout(entry.timer);
+    }
+    this.pending.clear();
+  }
+
   private static runHelper(args: string[], callback?: (res: any) => void): void {
     const cb = (res: any) => {
       if (typeof callback === 'function') callback(res);
@@ -62,12 +143,38 @@ export class SystemControlManager {
       return;
     }
 
-    execFile(binary, args, { windowsHide: true, timeout: 5000 }, (err, stdout) => {
+    const label = args.join(' ');
+    const start = Date.now();
+    const daemon = this.ensureDaemon(binary);
+
+    if (daemon && daemon.stdin && daemon.stdin.writable) {
+      const id = this.nextReqId++;
+      const timer = setTimeout(() => {
+        if (this.pending.delete(id)) {
+          logger.error(`system-control daemon timeout for ${label}`);
+          cb({ success: false, error: 'Timeout' });
+        }
+      }, 5000);
+
+      this.pending.set(id, { start, label, cb, timer });
+      try {
+        daemon.stdin.write(`${id}\t${label}\n`);
+        return;
+      } catch {
+        this.pending.delete(id);
+        clearTimeout(timer);
+      }
+    }
+
+    // One-shot fallback if daemon pipe is unavailable
+    execFile(binary, args, { windowsHide: true, timeout: 5000 }, (err, stdout, stderr) => {
+      const elapsed = Date.now() - start;
       if (err) {
-        logger.error(`system-control.exe ${args.join(' ')} failed:`, err);
+        logger.error(`system-control.exe ${label} failed (${elapsed}ms): ${err.message}${stderr ? ` | ${stderr.trim()}` : ''}`);
         cb({ success: false, error: err.message });
         return;
       }
+      logger.info(`⚡ system-control.exe ${label} OK in ${elapsed}ms${stdout.trim() ? ` (${stdout.trim()})` : ''}`);
       cb({ success: true, output: stdout.trim() });
     });
   }

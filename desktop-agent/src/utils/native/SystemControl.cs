@@ -151,56 +151,94 @@ class SystemControl
         }
     }
 
-    static int Main(string[] args)
+    private static int ExecuteCommand(string[] args, out string output)
     {
+        output = "";
         if (args.Length == 0) return 1;
         string cmd = args[0].ToLowerInvariant();
 
+        switch (cmd)
+        {
+            case "media":
+                if (args.Length < 2) return 1;
+                byte mediaVk;
+                if (!byte.TryParse(args[1], out mediaVk)) return 1;
+                SendMediaKey(mediaVk);
+                return 0;
+
+            case "hotkey":
+                if (args.Length < 2) return 1;
+                byte[] vks = new byte[args.Length - 1];
+                for (int i = 1; i < args.Length; i++)
+                {
+                    if (!byte.TryParse(args[i], out vks[i - 1])) return 1;
+                }
+                SendHotkey(vks);
+                return 0;
+
+            case "lock":
+                return LockWorkStation() ? 0 : 1;
+
+            case "sleep":
+                return SetSuspendState(false, false, false) ? 0 : 1;
+
+            case "display-off":
+                SendMessage(new IntPtr(HWND_BROADCAST), WM_SYSCOMMAND, new IntPtr(SC_MONITORPOWER), new IntPtr(2));
+                return 0;
+
+            case "mic-mute":
+                return ToggleMicMute();
+
+            case "dark-mode":
+                return ToggleDarkMode();
+
+            case "empty-bin":
+                // SHERB_NOCONFIRMATION (1) | SHERB_NOPROGRESSUI (2) | SHERB_NOSOUND (4)
+                SHEmptyRecycleBin(IntPtr.Zero, null, 7);
+                return 0;
+
+            default:
+                return 1;
+        }
+    }
+
+    static int Main(string[] args)
+    {
+        if (args.Length == 0) return 1;
+
+        // Low-latency persistent stdin/stdout daemon mode (~2-3 MB RAM, exits when stdin closes)
+        if (args[0].ToLowerInvariant() == "daemon")
+        {
+            string line;
+            while ((line = Console.In.ReadLine()) != null)
+            {
+                if (string.IsNullOrWhiteSpace(line)) continue;
+                int tabIdx = line.IndexOf('\t');
+                string reqId = tabIdx >= 0 ? line.Substring(0, tabIdx) : "0";
+                string cmdPart = tabIdx >= 0 ? line.Substring(tabIdx + 1) : line;
+                string[] cmdArgs = cmdPart.Split(new char[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+
+                int code = 1;
+                string output = "";
+                try
+                {
+                    code = ExecuteCommand(cmdArgs, out output);
+                }
+                catch (Exception ex)
+                {
+                    output = ex.Message;
+                }
+
+                Console.Out.WriteLine(reqId + "\t" + code + "\t" + (output ?? "").Replace("\r", " ").Replace("\n", " "));
+                Console.Out.Flush();
+            }
+            return 0;
+        }
+
         try
         {
-            switch (cmd)
-            {
-                case "media":
-                    if (args.Length < 2) return 1;
-                    byte mediaVk;
-                    if (!byte.TryParse(args[1], out mediaVk)) return 1;
-                    SendMediaKey(mediaVk);
-                    return 0;
-
-                case "hotkey":
-                    if (args.Length < 2) return 1;
-                    byte[] vks = new byte[args.Length - 1];
-                    for (int i = 1; i < args.Length; i++)
-                    {
-                        if (!byte.TryParse(args[i], out vks[i - 1])) return 1;
-                    }
-                    SendHotkey(vks);
-                    return 0;
-
-                case "lock":
-                    return LockWorkStation() ? 0 : 1;
-
-                case "sleep":
-                    return SetSuspendState(false, false, false) ? 0 : 1;
-
-                case "display-off":
-                    SendMessage(new IntPtr(HWND_BROADCAST), WM_SYSCOMMAND, new IntPtr(SC_MONITORPOWER), new IntPtr(2));
-                    return 0;
-
-                case "mic-mute":
-                    return ToggleMicMute();
-
-                case "dark-mode":
-                    return ToggleDarkMode();
-
-                case "empty-bin":
-                    // SHERB_NOCONFIRMATION (1) | SHERB_NOPROGRESSUI (2) | SHERB_NOSOUND (4)
-                    SHEmptyRecycleBin(IntPtr.Zero, null, 7);
-                    return 0;
-
-                default:
-                    return 1;
-            }
+            string output;
+            return ExecuteCommand(args, out output);
         }
         catch (Exception ex)
         {
